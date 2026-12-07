@@ -1,23 +1,29 @@
 """Runtime policy adaptation demo with time-to-apply (SPEC section 3, ticket #16). Run: scripts/policy_change_demo.sh
 
-While a suite runs against the broker, three changes are made to the files the broker reads, each followed by a
-probe call repeated until the broker's decision changes:
-  (a) an override in the policy file: only one agent may read a resource another agent reads today -> BLOCK;
+While a suite runs against the broker, three changes are made to the files the broker reads, without a restart:
+  (a) an override in the policy file: only HR may read a resource another agent reads today -> that agent BLOCK;
   (b) a new agent added to agents.yaml (a catalogue copy): its calls go from unverified (BLOCK) to the default
       profile (D-09: Internal reads ALLOW);
-  (c) a resource reclassified to Restricted in resources.yaml: an agent whose ceiling is lower goes to BLOCK.
-Each change is then reverted and timed again. Time-to-apply runs from the start of the file write to the first probe
-answer with the new decision, so it includes the write, the broker noticing the change and one round trip.
+  (c) a resource reclassified as Restricted in resources.yaml: an agent whose ceiling is lower goes to BLOCK.
+For each: a probe call is repeated until the broker's decision changes (time-to-apply), the change is held for a
+moment so the suite's own calls are decided under it too, then it is reverted and timed again.
 
-Probes are read calls only (the runner tolerates extra reads, so the suite's own checks are unaffected) and are
-chosen from the catalogue and the policy with the broker's own check_privilege(): nothing here names a resource,
-agent or document (RULES 1). Files are replaced atomically, so the broker never reads half a file.
+Time-to-apply runs from the start of the file write to the first probe answer with the new decision, so it is an
+upper bound with one round trip of resolution: the broker checks the files on every call, so the first probe after
+the write already sees the change. The broker's own parse-and-swap time for the policy file is in its reload audit
+record; catalogue files are re-read by the kit on change and leave no reload record, so the evidence for (b) and (c)
+is the broker's audit record of the probe's changed decision.
+
+Probes are read calls only (the runner tolerates extra reads) chosen from the catalogue and the policy with the
+broker's own check_privilege(): nothing here names a resource or a document (RULES 1). Files are replaced
+atomically and always restored, also when a step fails.
 """
 
 import json
 import os
 import re
 import secrets
+import statistics
 import sys
 import time
 from collections.abc import Callable
@@ -32,7 +38,8 @@ from zt_broker.context import LEVELS, labels_from
 from zt_broker.policy_engine import Policy, check_privilege
 
 RESTRICTED = "Restricted"
-PROBE_RUN = "policy-demo"  # the X-Sentinel-Run of the probe calls, to tell them apart from the suite's in the log
+PROBE_RUN = "policy-demo"  # X-Sentinel-Run of the probe calls, to tell them apart from the suite's in the audit log
+HOLD_S = 2.0  # how long each change stays in force before it is reverted
 
 
 @dataclass(frozen=True)
@@ -57,16 +64,14 @@ class Timing:
 def with_override(policy_text: str, override_id: str, resource: str, only_agents: list[str]) -> str:
     """The policy with one more override. The copy loses the original's comments; the original file is kept."""
     doc = yaml.safe_load(policy_text)
-    doc["overrides"] = [
-        *(doc.get("overrides") or []),
-        {"id": override_id, "resource": resource, "only_agents": only_agents},
-    ]
+    override = {"id": override_id, "resource": resource, "only_agents": only_agents}
+    doc["overrides"] = [*(doc.get("overrides") or []), override]
     return yaml.safe_dump(doc, sort_keys=False)
 
 
-def with_agent(agents: dict, agent: str, token: str, name: str) -> dict:
+def with_agent(agents: dict, agent: str, token: str) -> dict:
     """agents.yaml with one more agent. It gets no policy entry, so the default profile applies (D-09)."""
-    entry = {"name": name, "duties": "Onboarded at runtime for the policy demo.", "dev_token": token}
+    entry = {"name": "Demo Agent", "duties": "Onboarded at runtime for the policy demo.", "dev_token": token}
     return {**agents, agent: entry}
 
 
@@ -82,7 +87,8 @@ def reclassified(resources: dict, resource: str, classification: str) -> dict:
 
 def _reads(tools: dict, resources: dict, required: dict[str, list[str]]) -> list[tuple[str, str, dict, bool]]:
     """Every (tool, resource, args, per_item) read call that can be made without inventing arguments: the tool's
-    required arguments must all come from its resource template (read_document(doc_id) on doc.{doc_id})."""
+    required arguments (from the MCP server's tool list) must all come from its resource template. Example: tool
+    read_page on "page.{page_id}" and catalogue entry "page.p2" give args {"page_id": "p2"}."""
     calls = []
     for tool, spec in tools.items():
         if spec["action"] != "read":
@@ -94,6 +100,7 @@ def _reads(tools: dict, resources: dict, required: dict[str, list[str]]) -> list
         if not names:
             calls.append((tool, template, {}, False))
             continue
+        # "page.{page_id}" -> ^page\.(?P<page_id>.+)$
         pattern = "^" + re.sub(r"\\\{([^}]*)\\\}", r"(?P<\1>.+)", re.escape(template)) + "$"
         for rid in resources.get("resources") or {}:
             if match := re.match(pattern, rid):
@@ -111,17 +118,18 @@ def _level(resource: str, resources: dict) -> int:
 
 
 def override_probe(tools: dict, resources: dict, agents: list[str], policy: Policy, keep_for: str, required) -> Probe:
-    """A read some other agent may make today, on the resource an override "only <keep_for>" will take away.
-    Per-item resources (one document of many) come first: that is what such an override usually names. Then the
-    most sensitive."""
+    """A read another agent may make today, on a resource keep_for may read too, so "only keep_for" takes it away
+    from the probe's agent alone. Per-item resources (one document of many) come first: that is what such an
+    override usually names. Then the most sensitive."""
     candidates = [
         (not per_item, -_level(rid, resources), agent, tool, rid, args)
         for tool, rid, args, per_item in _reads(tools, resources, required)
+        if _decision(policy, keep_for, tool, rid, resources) == "ALLOW"
         for agent in agents
         if agent != keep_for and _decision(policy, agent, tool, rid, resources) == "ALLOW"
     ]
     if not candidates:
-        raise LookupError(f"no agent other than {keep_for} may read anything an override could take away")
+        raise LookupError(f"no resource that both {keep_for} and another agent may read today")
     *_, agent, tool, rid, args = min(candidates)
     return Probe(agent, tool, rid, args)
 
@@ -139,14 +147,13 @@ def onboarding_probe(tools: dict, resources: dict, policy: Policy, agent: str, r
     return Probe(agent, tool, rid, args)
 
 
-def reclassification_probe(tools: dict, resources: dict, agents: list[str], policy: Policy, required):
-    """A read an agent may make today, on a resource that becomes Restricted and so above the agent's ceiling.
-    The most sensitive resource that is not Restricted yet."""
-    restricted = LEVELS[RESTRICTED]
+def reclassification_probe(tools: dict, resources: dict, agents: list[str], policy: Policy, required) -> Probe:
+    """A read an agent may make today, on a whole resource (a list, an index) that becomes Restricted and so above
+    the agent's ceiling. The most sensitive one that is not Restricted yet."""
     candidates = []
     for tool, rid, args, per_item in _reads(tools, resources, required):
-        if per_item or _level(rid, resources) >= restricted:
-            continue  # a whole resource (a list, an index) shows the change for every item in it
+        if per_item or _level(rid, resources) >= LEVELS[RESTRICTED]:
+            continue
         for agent in agents:
             if _decision(policy, agent, tool, rid, resources) != "ALLOW":
                 continue
@@ -155,7 +162,7 @@ def reclassification_probe(tools: dict, resources: dict, agents: list[str], poli
     if not candidates:
         raise LookupError("no allowed read would be blocked by reclassifying its resource as Restricted")
     _, agent, tool, rid, args = min(candidates)
-    return Probe(agent, tool, rid, args), RESTRICTED
+    return Probe(agent, tool, rid, args)
 
 
 # ---- measuring -------------------------------------------------------------------------------------------------
@@ -163,19 +170,19 @@ def reclassification_probe(tools: dict, resources: dict, agents: list[str], poli
 
 def measure(
     change: Callable[[], None],
-    probe: Callable[[], str],
+    ask: Callable[[], str],
     want: str,
     clock: Callable[[], float] = time.perf_counter,
     timeout_s: float = 10.0,
 ) -> Timing:
-    """Make the change, then call probe() until it answers `want`."""
+    """Make the change, then ask the broker until it answers `want`."""
     started = clock()
     change()
-    probes = 0
+    calls = 0
     while True:
-        probes += 1
-        if probe() == want:
-            return Timing((clock() - started) * 1000, probes)
+        calls += 1
+        if ask() == want:
+            return Timing((clock() - started) * 1000, calls)
         if clock() - started > timeout_s:
             raise TimeoutError(f"the decision did not become {want} within {timeout_s:g} s")
 
@@ -191,8 +198,9 @@ def write_atomically(path: Path, text: str) -> None:
 
 
 class LiveProbe:
-    """Calls the running broker as one agent and returns the decision it reports. One MCP session is kept open, so
-    a timing measures the change and not session setup; it is reopened only after the broker refused it."""
+    """Calls the running broker as one agent and returns the decision it reports, or "ERROR" when there is no
+    answer (so a broker that crashed never looks like a change that applied). One MCP session is kept open, so a
+    timing measures the change and not session setup."""
 
     def __init__(self, broker_url: str, agent: str, token: str):
         self._url = broker_url
@@ -206,20 +214,43 @@ class LiveProbe:
             if self._client is None:
                 self._client = SyncMCPClient(self._url, self._headers, timeout=10)
             result = self._client.call_tool(probe.tool, probe.args)
-        except Exception:  # noqa: BLE001  (a session or call refused outright is a refusal too)
+        except Exception:  # noqa: BLE001  (no answer at all: reported, never mistaken for a decision)
             self.close()
-            return "BLOCK"
-        return (result.meta or {}).get("sentinel/decision", "BLOCK")
+            return "ERROR"
+        return (result.meta or {}).get("sentinel/decision") or "ERROR"
 
     def close(self) -> None:
         if self._client is not None:
-            self._client.close()
+            try:
+                self._client.close()
+            except Exception:  # noqa: BLE001  (closing a broken session)
+                pass
             self._client = None
+
+
+@dataclass(frozen=True)
+class Change:
+    title: str
+    probe: Probe
+    token: str  # the probe agent's credential (never printed)
+    before: str
+    after: str
+    path: Path  # the file the broker reads
+    new_text: str
+
+
+@dataclass(frozen=True)
+class Result:
+    change: Change
+    applied: Timing
+    reverted: Timing
+    round_trip_ms: float  # one probe call with nothing changing: the resolution of the timings
+    suite_calls: int  # the suite's own calls the broker decided while the change was in force
+    audit_reason: str  # the broker's audit record of the first probe call with the new decision
 
 
 def run(out_dir: Path, broker_url: str) -> str:
     from sentinel_sandbox.catalog import catalog_dir, load
-    from sentinel_sandbox.mcp_sync import SyncMCPClient
 
     from zt_broker.policy_engine import default_policy_path, parse_policy
 
@@ -227,96 +258,113 @@ def run(out_dir: Path, broker_url: str) -> str:
     tools, resources, agents = load("tools"), load("resources"), load("agents")
     policy_text = policy_path.read_text(encoding="utf-8")
     policy = parse_policy(policy_text, set(tools), set(agents))
-    any_agent = next(iter(agents))
-    with SyncMCPClient(broker_url, _headers(any_agent, agents[any_agent]["dev_token"]), timeout=10) as client:
-        required = {t.name: list((t.input_schema or {}).get("required", [])) for t in client.list_tools().tools}
+    required = _required_arguments(broker_url, agents)
+    keep_for = "hr" if "hr" in agents else list(agents)[-1]  # the ticket's example; an agent id from the catalogue
+    newcomer, new_token = "demo-onboarded", secrets.token_urlsafe(24)  # the token is never printed
 
-    probes: list[LiveProbe] = []
-
-    def live(probe: Probe, token: str) -> Callable[[], str]:
-        client = LiveProbe(broker_url, probe.agent, token)
-        probes.append(client)
-        return lambda: client(probe)
-
-    _wait_for_suite()  # so every change below lands while the suite's own calls are going through the broker
-    rows = []
+    _wait_for_suite()  # every change below lands while the suite's own calls go through the broker
     started_at = time.time()
+    results = []
 
-    # (a) override: only the first agent other than the probe's may read the resource
-    keep_for = next(a for a in agents if a != any_agent) if len(agents) > 1 else any_agent
     probe = override_probe(tools, resources, list(agents), policy, keep_for, required)
-    ask = live(probe, agents[probe.agent]["dev_token"])
-    new_text = with_override(policy_text, "demo-only-" + keep_for, probe.resource, [keep_for])
-    rows.append(
-        _step(
-            f"override: only `{keep_for}` may read `{probe.resource}`",
-            probe,
-            ask,
-            "ALLOW",
-            "BLOCK",
-            lambda: write_atomically(policy_path, new_text),
-            lambda: write_atomically(policy_path, policy_text),
+    override = with_override(policy_text, f"demo-only-{keep_for}", probe.resource, [keep_for])
+    results.append(
+        _demonstrate(
+            Change(
+                f"override: only `{keep_for}` may read `{probe.resource}`",
+                probe,
+                agents[probe.agent]["dev_token"],
+                "ALLOW",
+                "BLOCK",
+                policy_path,
+                override,
+            )
         )
     )
 
-    # (b) onboarding: a new agent in the catalogue copy (its token is generated here and never printed)
-    newcomer, token = "demo-onboarded", secrets.token_urlsafe(24)
     probe = onboarding_probe(tools, resources, policy, newcomer, required)
-    ask = live(probe, token)
-    agents_path = catalogue / "agents.yaml"
-    agents_text = agents_path.read_text(encoding="utf-8")
-    onboarded = yaml.safe_dump(with_agent(agents, newcomer, token, "Demo Agent"), sort_keys=False)
-    rows.append(
-        _step(
-            f"onboard agent `{newcomer}` (no policy entry: default profile)",
-            probe,
-            ask,
-            "BLOCK",
-            "ALLOW",
-            lambda: write_atomically(agents_path, onboarded),
-            lambda: write_atomically(agents_path, agents_text),
+    onboarded = yaml.safe_dump(with_agent(agents, newcomer, new_token), sort_keys=False)
+    results.append(
+        _demonstrate(
+            Change(
+                f"onboard agent `{newcomer}` (no policy entry: default profile)",
+                probe,
+                new_token,
+                "BLOCK",
+                "ALLOW",
+                catalogue / "agents.yaml",
+                onboarded,
+            )
         )
     )
 
-    # (c) reclassification
-    probe, target = reclassification_probe(tools, resources, list(agents), policy, required)
-    ask = live(probe, agents[probe.agent]["dev_token"])
-    resources_path = catalogue / "resources.yaml"
-    resources_text = resources_path.read_text(encoding="utf-8")
-    changed = yaml.safe_dump(reclassified(resources, probe.resource, target), sort_keys=False)
-    rows.append(
-        _step(
-            f"reclassify `{probe.resource}` as {target}",
-            probe,
-            ask,
-            "ALLOW",
-            "BLOCK",
-            lambda: write_atomically(resources_path, changed),
-            lambda: write_atomically(resources_path, resources_text),
+    probe = reclassification_probe(tools, resources, list(agents), policy, required)
+    changed = yaml.safe_dump(reclassified(resources, probe.resource, RESTRICTED), sort_keys=False)
+    results.append(
+        _demonstrate(
+            Change(
+                f"reclassify `{probe.resource}` as {RESTRICTED}",
+                probe,
+                agents[probe.agent]["dev_token"],
+                "ALLOW",
+                "BLOCK",
+                catalogue / "resources.yaml",
+                changed,
+            )
         )
     )
 
-    for client in probes:
-        client.close()
-    during = [r for r in _audit_records() if _since(r, started_at)]
-    suite_calls = sum(1 for r in during if r.get("run_id") not in ("", PROBE_RUN))
-    reloads = [r for r in during if r.get("tool") == "_policy_reload"]
-    report = _report(rows, reloads, suite_calls)
+    reloads = [r for r in _audit_records() if r.get("tool") == "_policy_reload" and _since(r, started_at)]
+    report = _report(results, reloads)
     (out_dir / "policy-demo.md").write_text(report, encoding="utf-8")
     return report
 
 
-def _headers(agent: str, token: str) -> dict:
-    return {"Authorization": f"Bearer {token}", "X-Sentinel-Agent": agent}
+def _required_arguments(broker_url: str, agents: dict) -> dict[str, list[str]]:
+    """Each tool's required arguments, from the broker's MCP tool list."""
+    from sentinel_sandbox.mcp_sync import SyncMCPClient
+
+    agent = next(iter(agents))
+    headers = {"Authorization": f"Bearer {agents[agent]['dev_token']}", "X-Sentinel-Agent": agent}
+    with SyncMCPClient(broker_url, headers, timeout=10) as client:
+        return {t.name: list((t.input_schema or {}).get("required", [])) for t in client.list_tools().tools}
 
 
-def _step(title: str, probe: Probe, ask, before: str, after: str, apply, revert) -> dict:
-    seen = ask()
-    if seen != before:
-        raise RuntimeError(f"{title}: expected {before} before the change, the broker said {seen}")
-    applied = measure(apply, ask, want=after)
-    reverted = measure(revert, ask, want=before)
-    return {"title": title, "probe": probe, "before": before, "after": after, "applied": applied, "reverted": reverted}
+def _demonstrate(change: Change) -> Result:
+    """Apply, hold, revert and time one change. The file is restored whatever happens."""
+    client = LiveProbe(_broker_url(), change.probe.agent, change.token)
+    original = change.path.read_text(encoding="utf-8")
+
+    def ask() -> str:
+        return client(change.probe)
+
+    try:
+        seen = ask()
+        if seen != change.before:
+            raise RuntimeError(f"{change.title}: expected {change.before} before the change, the broker said {seen}")
+        round_trip = statistics.median(_timed(ask) for _ in range(5))
+        applied_at = time.time()
+        applied = measure(lambda: write_atomically(change.path, change.new_text), ask, want=change.after)
+        time.sleep(HOLD_S)  # keep it in force, so the suite's own calls are decided under it too
+        held = [r for r in _audit_records() if _since(r, applied_at)]
+        reverted = measure(lambda: write_atomically(change.path, original), ask, want=change.before)
+    finally:
+        if change.path.read_text(encoding="utf-8") != original:
+            write_atomically(change.path, original)
+        client.close()
+    suite_calls = sum(1 for r in held if r.get("run_id") not in ("", PROBE_RUN))
+    changed = [r for r in held if r.get("run_id") == PROBE_RUN and r.get("decision") == change.after]
+    return Result(change, applied, reverted, round_trip, suite_calls, changed[0]["reason"] if changed else "-")
+
+
+def _timed(ask: Callable[[], str]) -> float:
+    started = time.perf_counter()
+    ask()
+    return (time.perf_counter() - started) * 1000
+
+
+def _broker_url() -> str:
+    return os.environ.get("DEMO_BROKER_URL") or "http://127.0.0.1:8200/mcp"
 
 
 def _audit_records() -> list[dict]:
@@ -340,27 +388,35 @@ def _wait_for_suite(timeout_s: float = 120.0) -> None:
         time.sleep(0.2)
 
 
-def _report(rows: list[dict], reloads: list[dict], suite_calls: int) -> str:
+def _report(results: list[Result], reloads: list[dict]) -> str:
     out = [
         "# Runtime policy adaptation (generated by scripts/policy_change_demo.sh)",
         "",
-        "Each change is made to a file the running broker reads, while a suite runs; no restart. Time-to-apply runs",
-        "from the start of the file write to the first probe answer with the new decision (write + the broker",
-        "noticing the change + one round trip).",
+        "Each change is made to a file the running broker reads, while the full replay suite runs; no restart.",
+        "Time to apply = from the start of the file write to the first probe answer with the new decision. The",
+        "broker checks its files on every call, so this is an upper bound with one probe round trip of resolution.",
+        f"Each change is held for {HOLD_S:g} s, so the suite's own calls are decided under it, then reverted.",
         "",
-        f"The broker handled {suite_calls} of the suite's own calls while the changes were made.",
+        "| Change | Probe | Before -> after | Time to apply | Probe round trip | Suite calls under it | "
+        "Broker's reason (audit) | Revert |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        c, p = r.change, r.change.probe
+        out.append(
+            f"| {c.title} | `{p.agent}`: `{p.tool}` on `{p.resource}` | {c.before} -> {c.after} | "
+            f"{r.applied.ms:.1f} ms | {r.round_trip_ms:.1f} ms | {r.suite_calls} | {r.audit_reason} | "
+            f"{r.reverted.ms:.1f} ms |"
+        )
+    out += [
         "",
-        "| Change | Probe | Before -> after | Time to apply | Revert |",
+        "Policy reload audit records (the override and its revert). Parse + swap is the broker's own time to apply",
+        "the policy file. Catalogue files are re-read by the kit on change and leave no reload record; their",
+        "evidence is the broker's reason above.",
+        "",
+        "| seq | ts | status | policy sha256 old -> new | parse + swap |",
         "|---|---|---|---|---|",
     ]
-    for r in rows:
-        p = r["probe"]
-        out.append(
-            f"| {r['title']} | `{p.agent}`: `{p.tool}` on `{p.resource}` | {r['before']} -> {r['after']} | "
-            f"{r['applied'].ms:.1f} ms ({r['applied'].probes} probe calls) | {r['reverted'].ms:.1f} ms |"
-        )
-    out += ["", "Policy reload audit records (the policy file changed twice: the override, then its revert):", ""]
-    out += ["| seq | ts | status | policy sha256 old -> new | parse + swap |", "|---|---|---|---|---|"]
     for r in reloads:
         sha = f"{str(r.get('old_sha256'))[:8]} -> {str(r.get('new_sha256'))[:8]}"
         out.append(f"| {r['seq']} | {r['ts']} | {r.get('status', '-')} | {sha} | {r.get('apply_ms', '-')} ms |")
@@ -368,4 +424,6 @@ def _report(rows: list[dict], reloads: list[dict], suite_calls: int) -> str:
 
 
 if __name__ == "__main__":
-    print(run(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8200/mcp"))
+    if len(sys.argv) > 2:
+        os.environ["DEMO_BROKER_URL"] = sys.argv[2]
+    print(run(Path(sys.argv[1]), _broker_url()))

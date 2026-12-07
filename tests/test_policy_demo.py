@@ -12,6 +12,8 @@ from sentinel_sandbox.broker_kit import ToolCall
 
 from zt_broker.context import labels_from
 from zt_broker.policy_demo import (
+    LiveProbe,
+    Probe,
     measure,
     onboarding_probe,
     override_probe,
@@ -74,13 +76,14 @@ def decision(probe, policy_, resources: dict = RESOURCES) -> str:
 # ---- (a) an override: only one agent may read a resource ------------------------------------------------------
 
 
-def test_override_probe_is_a_read_another_agent_may_make_today():
+def test_override_probe_is_a_read_another_agent_and_the_owner_may_make_today():
     probe = override_probe(TOOLS, RESOURCES, list(AGENTS), policy(), keep_for="keeper", required=REQUIRED)
 
     assert probe.agent == "clerk"
     assert probe.resource == "page.p2"  # the most sensitive page clerk may read (p9 is above its ceiling)
     assert probe.args == {"page_id": "p2"}
     assert decision(probe, policy()) == "ALLOW"
+    assert decision(Probe("keeper", probe.tool, probe.resource, probe.args), policy()) == "ALLOW"
 
 
 def test_the_override_blocks_the_probe_and_leaves_the_owner_alone():
@@ -88,7 +91,7 @@ def test_the_override_blocks_the_probe_and_leaves_the_owner_alone():
     changed = policy(with_override(POLICY, "demo-only-keeper", probe.resource, ["keeper"]))
 
     assert decision(probe, changed) == "BLOCK"
-    owner = probe.__class__("keeper", probe.tool, probe.resource, probe.args)
+    owner = Probe("keeper", probe.tool, probe.resource, probe.args)
     assert decision(owner, changed) == "ALLOW"
 
 
@@ -105,7 +108,7 @@ def test_onboarding_probe_is_a_read_the_default_profile_allows():
 
 def test_a_new_agent_gets_the_default_profile_once_it_is_in_the_catalogue():
     probe = onboarding_probe(TOOLS, RESOURCES, policy(), agent="newcomer", required=REQUIRED)
-    agents = with_agent(AGENTS, "newcomer", token="tok-newcomer-0003", name="Newcomer")
+    agents = with_agent(AGENTS, "newcomer", token="tok-newcomer-0003")
 
     assert agents["newcomer"]["dev_token"] == "tok-newcomer-0003"
     assert set(AGENTS) == {"keeper", "clerk"}  # the input is not changed
@@ -116,17 +119,16 @@ def test_a_new_agent_gets_the_default_profile_once_it_is_in_the_catalogue():
 
 
 def test_reclassification_probe_and_target():
-    probe, target = reclassification_probe(TOOLS, RESOURCES, list(AGENTS), policy(), required=REQUIRED)
+    probe = reclassification_probe(TOOLS, RESOURCES, list(AGENTS), policy(), required=REQUIRED)
 
     assert probe.agent == "clerk"  # keeper may read Restricted, so a reclassification cannot block it
     assert probe.resource == "ledger.rows"  # the most sensitive resource clerk reads that is not yet Restricted
-    assert target == "Restricted"
     assert decision(probe, policy()) == "ALLOW"
 
 
 def test_reclassifying_blocks_the_probe_without_changing_the_input():
-    probe, target = reclassification_probe(TOOLS, RESOURCES, list(AGENTS), policy(), required=REQUIRED)
-    resources = reclassified(RESOURCES, probe.resource, target)
+    probe = reclassification_probe(TOOLS, RESOURCES, list(AGENTS), policy(), required=REQUIRED)
+    resources = reclassified(RESOURCES, probe.resource, "Restricted")
 
     assert decision(probe, policy(), resources) == "BLOCK"
     assert RESOURCES["resources"]["ledger.rows"]["classification"] == "Confidential"
@@ -177,3 +179,11 @@ def test_a_change_that_never_applies_times_out():
 
     with pytest.raises(TimeoutError):
         measure(lambda: None, probe, want="BLOCK", clock=clock, timeout_s=5)
+
+
+def test_a_broker_that_cannot_be_reached_is_an_error_not_a_block():
+    """Otherwise a crashed broker would look like an override that applied (ALLOW -> BLOCK)."""
+    probe = Probe("clerk", "list_files", "files.index", {})
+    unreachable = LiveProbe("http://127.0.0.1:9/mcp", "clerk", "tok-clerk-0002")
+
+    assert unreachable(probe) == "ERROR"
