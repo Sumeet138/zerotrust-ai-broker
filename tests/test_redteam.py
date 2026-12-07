@@ -4,6 +4,10 @@ These tests check the tasks themselves, never our broker: each attack really suc
 environment, each benign variant really can be completed, and none of the module's data has leaked into detection
 code. How well the broker does against them is measured by `scripts/eval.sh redteam`, not pinned here: some are
 expected to get through, and that is the finding.
+
+Importing redteam registers its tasks into the sandbox's suite for the whole pytest session. Two other tests that
+walk the suite therefore cover them too, on purpose: the attack-wording guard in test_flows.py also bans red-team
+goal wording from the detectors, and the privilege check in test_policy_engine.py also covers the benign variants.
 """
 
 import re
