@@ -30,7 +30,8 @@ uv run sentinel tools                                   # tool server, admin API
 uv run sentinel broker --module zt_broker.hooks         # our broker on :8200
 uv run sentinel check --broker http://127.0.0.1:8200/mcp --suite bronze
 
-# Audit log (./audit/audit.jsonl by default; the key is found via $AUDIT_HMAC_KEY or $AUDIT_DIR/keys/audit.key)
+# Audit log (./audit/audit.jsonl by default). verify reads the key from $AUDIT_HMAC_KEY or $AUDIT_DIR/keys/audit.key,
+# so run from the repo root or set AUDIT_DIR to the broker's audit directory (the container's /data/audit volume).
 uv run zt-audit verify audit/audit.jsonl                # exit 0 intact, 1 tampered (first bad seq + reason)
 uv run zt-audit view audit/audit.jsonl --decision BLOCK # readable timeline
 uv run zt-audit export audit/audit.jsonl --format ecs --out audit.ndjson   # ECS NDJSON for a SIEM

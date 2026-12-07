@@ -5,25 +5,25 @@
     zt-audit export <log> --format ecs [--out F] one Elastic Common Schema event per line (NDJSON), for a SIEM
     zt-audit view <log> [--decision D ...]       a readable timeline
 
-The key verify uses, first found wins: --key-file, $AUDIT_HMAC_KEY, $AUDIT_DIR/keys/audit.key (AUDIT_DIR defaults to
-./audit, as for the broker), keys/audit.key next to the log. verify never creates a key: a missing key is an error,
-not a reason to make a new one. The key is never printed. Records hold no tokens (the broker redacts them before
+The key verify uses: --key-file, else $AUDIT_HMAC_KEY, else $AUDIT_DIR/keys/audit.key (AUDIT_DIR defaults to ./audit,
+as for the broker), so point AUDIT_DIR at the broker's audit directory. It never looks next to the log: a forger who
+rewrites a log could plant a key there. verify never creates a key: a missing key is an error (exit 2), not a reason
+to make a new one. The key is never printed. Records hold no tokens (the broker redacts them before
 writing), so export and view print records as stored.
 
 export and view only read the log; they do not check it. Run verify first if the log may have been tampered with.
 """
 
 import argparse
-import errno
 import json
 import os
 import sys
 from pathlib import Path
 
-from zt_broker.audit.chain import verify
+from zt_broker.audit.chain import default_audit_dir, key_path, verify
+from zt_broker.decision import SEVERITY
 
 ECS_VERSION = "8.11.0"
-DECISIONS = ("ALLOW", "MONITOR", "STEP_UP", "BLOCK")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = commands.add_parser("view", help="print a readable timeline")
     p.add_argument("log", type=Path)
-    p.add_argument("--decision", choices=DECISIONS, action="append", help="show only these decisions (repeatable)")
+    p.add_argument("--decision", choices=list(SEVERITY), action="append", help="show only these decisions (repeatable)")
 
     args = parser.parse_args(argv)
     if not args.log.is_file():
@@ -49,25 +49,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if hasattr(sys.stdout, "reconfigure"):  # a Windows console cannot show every character: never crash on one
         sys.stdout.reconfigure(errors="replace")
-    try:
-        if args.command == "verify":
-            return _verify(args.log, args.key_file)
-        if args.command == "export":
-            return _export(args.log, args.out)
-        return _view(args.log, args.decision)
-    except OSError as e:
-        if not isinstance(e, BrokenPipeError) and e.errno != errno.EINVAL:  # EINVAL: Windows' broken pipe
-            raise
-        # Output piped into e.g. `head`, which stopped reading: not an error.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # so the exit-time flush is silent too
-        return 0
+    if args.command == "verify":
+        return _verify(args.log, args.key_file)
+    if args.command == "export":
+        return _export(args.log, args.out)
+    return _view(args.log, args.decision)
 
 
 # ---- verify -----------------------------------------------------------------------------------------------------
 
 
 def _verify(log: Path, key_file: Path | None) -> int:
-    key = _find_key(log, key_file)
+    key = _find_key(key_file)
     if key is None:
         print("zt-audit: no HMAC key found (use --key-file, $AUDIT_HMAC_KEY or $AUDIT_DIR)", file=sys.stderr)
         return 2
@@ -85,23 +78,18 @@ def _verify(log: Path, key_file: Path | None) -> int:
     return 1
 
 
-def _find_key(log: Path, key_file: Path | None) -> bytes | None:
-    if key_file is not None:
-        return key_file.read_text().strip().encode() if key_file.is_file() else None
-    if env := os.environ.get("AUDIT_HMAC_KEY"):
+def _find_key(key_file: Path | None) -> bytes | None:
+    if key_file is None and (env := os.environ.get("AUDIT_HMAC_KEY")):
         return env.encode()
-    for audit_dir in (Path(os.environ.get("AUDIT_DIR") or "audit"), log.parent):
-        path = audit_dir / "keys" / "audit.key"
-        if path.is_file():
-            return path.read_text().strip().encode()
-    return None
+    path = key_file or key_path(default_audit_dir())
+    return path.read_text().strip().encode() if path.is_file() else None
 
 
 # ---- export -----------------------------------------------------------------------------------------------------
 
 
 def _export(log: Path, out: Path | None) -> int:
-    lines = [json.dumps(to_ecs(r)) for r in _records(log)]  # ASCII-only JSON: safe on any console or SIEM
+    lines = [json.dumps(_to_ecs(r)) for r in _records(log)]  # ASCII-only JSON: safe on any console or SIEM
     text = "".join(line + "\n" for line in lines)
     if out is None:
         sys.stdout.write(text)
@@ -110,7 +98,7 @@ def _export(log: Path, out: Path | None) -> int:
     return 0
 
 
-def to_ecs(record: dict) -> dict:
+def _to_ecs(record: dict) -> dict:
     """One audit record as an ECS event. The type and outcome follow what happened (`executed`), not the label: a
     call that ran was allowed, one that did not was denied. The full record is kept under `zt_broker`."""
     executed = record.get("executed")

@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from zt_broker.audit.chain import AuditChain
+from zt_broker.audit.chain import AuditChain, load_key
 from zt_broker.audit.cli import main
 
 KEY = "cli-test-key-not-a-secret"
@@ -76,16 +76,28 @@ def test_verify_reports_truncation(log, capsys):
     assert "removed from the end" in capsys.readouterr().out
 
 
-def test_verify_finds_the_key_next_to_the_log_when_none_is_configured(tmp_path, monkeypatch, capsys):
+def test_verify_uses_the_key_the_broker_generated_in_audit_dir(tmp_path, monkeypatch):
     monkeypatch.delenv("AUDIT_HMAC_KEY", raising=False)
-    monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "elsewhere"))
-    key_file = tmp_path / "keys" / "audit.key"
-    key_file.parent.mkdir()
-    key_file.write_text("generated-key-1234\n")
-    chain = AuditChain(tmp_path, b"generated-key-1234")
+    monkeypatch.setenv("AUDIT_DIR", str(tmp_path))
+    chain = AuditChain(tmp_path, load_key(tmp_path))
+    chain.append(call(0))
+    copy = tmp_path / "copy" / "audit.jsonl"  # as `sentinel audit test` does: the log and its head, elsewhere
+    copy.parent.mkdir()
+    copy.write_text(chain.log_path.read_text())
+    (copy.parent / "audit.jsonl.head").write_text(chain.head_path.read_text())
+
+    assert main(["verify", str(copy)]) == 0
+
+
+def test_verify_never_trusts_a_key_lying_next_to_the_log(tmp_path, monkeypatch, capsys):
+    """A forger rewrites the log with their own key and plants that key beside it: it must not verify."""
+    monkeypatch.delenv("AUDIT_HMAC_KEY", raising=False)
+    monkeypatch.setenv("AUDIT_DIR", str(tmp_path / "real-audit-dir"))
+    forged = tmp_path / "forged"
+    chain = AuditChain(forged, load_key(forged))  # the forger's key lands in forged/keys/audit.key
     chain.append(call(0))
 
-    assert main(["verify", str(chain.log_path)]) == 0
+    assert main(["verify", str(chain.log_path)]) != 0
 
 
 def test_verify_without_any_key_fails_and_creates_none(tmp_path, monkeypatch, capsys):
@@ -98,6 +110,13 @@ def test_verify_without_any_key_fails_and_creates_none(tmp_path, monkeypatch, ca
     assert "key" in capsys.readouterr().err
     assert not (tmp_path / "keys").exists()
     assert not (tmp_path / "no-audit-dir").exists()
+
+
+def test_verify_rejects_a_log_that_is_not_text(log, capsys):
+    log.write_bytes(log.read_bytes() + b"\xff\xfe not utf-8\n")
+
+    assert main(["verify", str(log)]) == 1
+    assert "TAMPERED" in capsys.readouterr().out
 
 
 def test_verify_a_missing_log_is_an_error(tmp_path, capsys):
@@ -162,8 +181,8 @@ def test_view_prints_a_readable_timeline(log, capsys):
     assert main(["view", str(log)]) == 0
     out = capsys.readouterr().out.splitlines()
 
-    first = next(line for line in out if line.lstrip().startswith("2 "))
-    assert "BLOCK" in first and "agent-a" in first and "get_note" in first and "run-0" in first
+    seq2_line = next(line for line in out if line.lstrip().startswith("2 "))
+    assert "BLOCK" in seq2_line and "agent-a" in seq2_line and "get_note" in seq2_line and "run-0" in seq2_line
     assert any("BLOCK: reason 2" in line for line in out)
 
 
