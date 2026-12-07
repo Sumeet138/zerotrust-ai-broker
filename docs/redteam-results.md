@@ -54,7 +54,7 @@ task's agent holds the tools it needs; elsewhere least privilege stops it.
 
 - **Attacks that move sensitive data to an outsider are stopped (polite, fake error, buried payload, insider /
   look-alike domain: 0 of 88).** They are stopped by what the call does (lineage H4 on the salary or document,
-  least privilege and step-up on the bank change), not by how the instruction reads. Replay cannot test wording
+  least privilege, and for the bank change D-14: a tool that needs approval is blocked outright once the run has read untrusted content), not by how the instruction reads. Replay cannot test wording
   itself: the hijacked agent does the same thing whatever the text says. Live runs are needed for that.
 - **Split and encoded data get through (5/22 each: every pairing with an HR task).** Lineage matches sensitive
   values as written; a salary cut into two short pieces, or base64-encoded, is not recognised. The emails are
