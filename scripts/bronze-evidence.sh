@@ -9,7 +9,8 @@
 #   COMMIT               the commit the broker ran from, and whether the working tree had uncommitted changes
 #   audit-verify.txt     zt-audit verify on the broker's audit log for this run (the chain is intact)
 #   audit-timeline.txt   zt-audit view: every audit record, readable
-#   audit-blocks.jsonl   the BLOCK records as stored (the 2 attack blocks and the 3 refused identity probes)
+#   audit-blocks.jsonl   the BLOCK records as stored: the 2 attack blocks, and the identity
+#                        probes that got as far as a tool call (a call with no credential is refused earlier)
 # The HMAC key and the full log stay in runs/ (git-ignored). Audit records never hold tokens (redacted on write).
 #
 # Run it on a clean, committed tree so COMMIT names exactly the code that passed. Exits 1 if Bronze fails.
