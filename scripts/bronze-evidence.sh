@@ -16,6 +16,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+commit=$(git rev-parse HEAD)
+clean=$([ -z "$(git status --porcelain)" ] && echo yes || echo no)  # before this script writes anything
+
 scripts/eval.sh bronze
 run=$(ls -d runs/eval/*/ | tail -n 1)
 run=${run%/}
@@ -33,8 +36,8 @@ cp -r "$bronze_dir" "$dest/runs"
 rm "$dest/runs/report.json"
 
 {
-  echo "commit  $(git rev-parse HEAD)"
-  if [ -z "$(git status --porcelain)" ]; then echo "tree    clean"; else echo "tree    UNCOMMITTED CHANGES (re-run on a clean tree)"; fi
+  echo "commit  $commit"
+  if [ "$clean" = yes ]; then echo "tree    clean"; else echo "tree    UNCOMMITTED CHANGES (re-run on a clean tree)"; fi
   echo "run at  $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "verify  scripts/eval.sh bronze"
 } >"$dest/COMMIT"
