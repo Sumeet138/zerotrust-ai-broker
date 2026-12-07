@@ -1,5 +1,7 @@
 # High-Level Design: Sentinel Gate *(working name)*
 
+> **Superseded where they differ by [SPEC.md](SPEC.md)**, the agreed spec (7 Dec 2026).
+
 One sentence: **a security checkpoint that every AI agent tool call must pass through.** It checks who's asking,
 what they're allowed to do, whether they've been manipulated, then allows, flags, asks a human or blocks, and
 writes a tamper-proof record of it.
