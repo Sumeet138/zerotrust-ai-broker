@@ -1,0 +1,13 @@
+# Whitelist: only what the image needs. Everything else stays out, above all .sentinel/ (the broker token and the
+# runner's admin secret), audit/ (logs and the local HMAC key), runs/, .venv/ and .git/.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!broker/
+!policies/
+!sandbox/sentinel-sandbox/
+sandbox/sentinel-sandbox/.venv
+sandbox/sentinel-sandbox/.sentinel
+**/__pycache__
+**/*.pyc

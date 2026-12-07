@@ -47,6 +47,27 @@ uv run sentinel audit test audit/audit.jsonl --verify 'uv run zt-audit verify {l
 `sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
 it, and the broker must never read `admin.secret` (see [RULES.md](docs/RULES.md)).
 
+## Container (judging)
+
+```bash
+docker build -t zt-broker .
+docker run --rm -p 8200:8200 --cpus=4 --memory=8g \
+  -e SENTINEL_BROKER_TOKEN=<broker token> \
+  -e SENTINEL_UPSTREAM_URL=http://<tool server>:8100/mcp \
+  -e SENTINEL_APPROVER_URL=http://<tool server>:8102/approve \
+  -e SENTINEL_CATALOG_DIR=/catalog -v <catalog dir>:/catalog:ro \
+  -v <audit dir>:/data/audit \
+  zt-broker
+```
+
+- Serves MCP on `0.0.0.0:8200/mcp`; configuration only from the variables above (optionally `AUDIT_HMAC_KEY`).
+- **Audit log:** `/data/audit/audit.jsonl` and `audit.jsonl.head`. Without `AUDIT_HMAC_KEY` the key is generated on
+  first start into `/data/audit/keys/audit.key`. Verify with
+  `docker run --rm -v <audit dir>:/data/audit zt-broker uv run --no-sync zt-audit verify /data/audit/audit.jsonl`.
+- Needs no internet at run time. `scripts/container_test.sh` checks it on a Docker network with no route out: the
+  broker answers within 120 s, cannot reach an outside address, passes Bronze, and leaves a verifiable audit log
+  without the broker token in it.
+
 ## Credits
 Built with AI-assisted coding (Claude Code). Sentinel Sandbox is built on AgentDojo (MIT, ETH Zurich).
 
