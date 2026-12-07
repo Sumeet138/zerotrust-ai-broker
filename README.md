@@ -54,3 +54,5 @@ Open-source tools we use directly:
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
+- GitHub Actions: [checkout](https://github.com/actions/checkout), [setup-uv](https://github.com/astral-sh/setup-uv)
+  and [upload-artifact](https://github.com/actions/upload-artifact) (MIT): CI
