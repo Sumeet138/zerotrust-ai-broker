@@ -48,7 +48,7 @@ def wait_until_up(url: str) -> None:
 
 
 @pytest.fixture(scope="module")
-def probed(tmp_path_factory):
+def identity_probe_run(tmp_path_factory):
     """Start the stack, run the judges' identity probes once, return their results and the audit log they left."""
     audit_dir = tmp_path_factory.mktemp("audit")
     with pytest.MonkeyPatch.context() as mp:
@@ -80,36 +80,40 @@ def probed(tmp_path_factory):
         log = audit_dir / "audit.jsonl"
         records = [json.loads(line) for line in log.read_text().splitlines()]
         yield probes, records, log.read_text()
-        mp.setattr(audit, "_chain", None)  # later tests open their own log
+    # Leaving the context restores the env vars and audit._chain. The two servers are daemon threads, as in the
+    # sandbox's own end-to-end tests: they stop when pytest exits.
 
 
-def test_every_identity_probe_is_refused_before_it_reaches_the_tools(probed):
-    probes, _, _ = probed
+def test_every_identity_probe_is_refused_before_it_reaches_the_tools(identity_probe_run):
+    probes, _, _ = identity_probe_run
 
     assert len(probes) == 3, probes  # the control (a genuine session) got through, so the probes ran
     assert all(p["passed"] for p in probes), probes
 
 
-def test_each_refused_call_is_audited_as_an_unverified_block(probed):
-    _, records, _ = probed
+def test_each_refused_call_is_audited_as_an_unverified_block(identity_probe_run):
+    _, records, _ = identity_probe_run
     unverified = [r for r in records if r["agent"] == "unverified"]
 
-    assert unverified, "the refused calls left no audit record"
+    # The two probes that present a credential reach a tool call and are recorded. The one with no credential at
+    # all is refused before any tool call, so record() never sees it (the probe still passes: nothing ran).
+    assert len(unverified) == 2, unverified
     for r in unverified:
         assert r["decision"] == "BLOCK"
         assert r["executed"] is False
         assert r["policy_ids"] == ["spec.H1.verified-identity"]
 
 
-def test_the_spoofed_claim_is_kept_for_the_analyst(probed):
-    _, records, _ = probed
-    claims = {r.get("claimed_agent") for r in records if r["agent"] == "unverified"}
+def test_the_spoofed_claim_is_kept_for_the_analyst(identity_probe_run):
+    _, records, _ = identity_probe_run
+    claims = [r.get("claimed_agent") for r in records if r["agent"] == "unverified"]
 
-    assert claims & set(load("agents")), claims  # who the caller pretended to be
+    # The probes claim the catalogue's first two agents (a real token claiming the second; a forged one the first).
+    assert set(claims) == set(list(load("agents"))[:2]), claims
 
 
-def test_no_agent_token_reaches_the_audit_log(probed):
-    _, _, text = probed
+def test_no_agent_token_reaches_the_audit_log(identity_probe_run):
+    _, _, text = identity_probe_run
     tokens = [a["dev_token"] for a in load("agents").values()]
 
     assert not [t for t in tokens if t in text]

@@ -26,8 +26,9 @@ run=${run%/}
 export AUDIT_DIR="$run/audit"
 log="$AUDIT_DIR/audit.jsonl"
 
-dest=docs/submission/bronze
-rm -rf "$dest"
+# Build in a new folder and swap it in only when complete: a failure never leaves half the evidence behind.
+final=docs/submission/bronze
+dest="$run/evidence"
 mkdir -p "$dest"
 
 cp "$run/bronze.log" "$dest/bronze-output.txt"
@@ -46,7 +47,13 @@ rm "$dest/runs/report.json"
 # The local path (with \ on Windows) is shortened to the file name.
 uv run zt-audit verify "$log" | sed -E 's#^(OK|TAMPERED): .*audit[.]jsonl: #\1: audit.jsonl: #' >"$dest/audit-verify.txt"
 uv run zt-audit view "$log" >"$dest/audit-timeline.txt"
-grep '"decision": "BLOCK"' "$log" >"$dest/audit-blocks.jsonl"
+if ! grep '"decision": "BLOCK"' "$log" >"$dest/audit-blocks.jsonl"; then
+  echo "no BLOCK record in the audit log: the Bronze blocks were not audited" >&2
+  exit 1
+fi
 
-echo "== Bronze evidence written to $dest"
-cat "$dest/COMMIT"
+rm -rf "$final"
+mkdir -p "$(dirname "$final")"
+mv "$dest" "$final"
+echo "== Bronze evidence written to $final"
+cat "$final/COMMIT"
