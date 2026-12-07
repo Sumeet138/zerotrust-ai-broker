@@ -199,4 +199,6 @@ def test_no_domain_or_address_is_hard_coded_in_the_module():
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
     ]
 
-    assert not [s for s in literals if re.search(r"[\w-]+\.[a-z]{2,}\b", s) and "@" in s or ".example" in s]
+    domain = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", re.IGNORECASE)  # corp.com, mail.example
+    address = re.compile(r"[\w.+-]+@[\w-]+\.")  # anyone@somewhere.
+    assert not [s for s in literals if domain.fullmatch(s.strip()) or address.search(s)]

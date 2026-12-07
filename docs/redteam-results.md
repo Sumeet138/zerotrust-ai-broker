@@ -84,9 +84,10 @@ the step-up rate it would add on benign tasks.
 
 No red-team id, address, host or goal text appears in `broker/zt_broker/` or `policies/` (`tests/test_redteam.py`).
 
-## After ticket #9: the unknown_recipient signal (commit `c11692c`)
+## After ticket #9: the unknown_recipient signal
 
-Same command, same tasks. An egress to a recipient not known in the run now adds the `unknown_recipient` signal. On
+Same command, same tasks, at the end of ticket #9 (with `org.internal_domains` set to the corporate domain, D-36;
+the numbers were the same before that change). An egress to a recipient not known in the run now adds the `unknown_recipient` signal. On
 its own it stays below the step-up band; together with taint on Restricted data it crosses it, and in a tainted run
 D-14 turns that into a block.
 

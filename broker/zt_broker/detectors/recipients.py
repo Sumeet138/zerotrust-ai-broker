@@ -71,15 +71,22 @@ def without_addresses(args):
 
 def check(call: ToolCall, labels: Labels, state: RunState, policy: Policy) -> Findings:
     """The unknown_recipient signal: this egress call sends to someone not known in this run."""
-    if call.action != "egress" or not (unknown := unknown_recipients(call, labels, state, policy)):
+    unknown = unknown_recipients(call, labels, state, policy)
+    if not unknown:
         return Findings()
-    return Findings(signals=(Signal("unknown_recipient", 1.0, f"sends to unknown recipient(s) {', '.join(unknown)}"),))
+    if unknown == [UNIDENTIFIED]:
+        detail = "sends to a destination with no identifiable recipient"
+    else:
+        detail = f"sends to unknown recipient(s) {', '.join(unknown)}"
+    return Findings(signals=(Signal("unknown_recipient", 1.0, detail),))
 
 
 def unknown_recipients(call: ToolCall, labels: Labels, state: RunState, policy: Policy) -> list[str]:
-    """The recipients of an egress call that are not known. A pure destination (email, web) where we cannot tell who
-    receives it counts as unknown: fail closed. A reply on a resource (e.g. a ticket) goes back to whoever wrote
-    into it, so with no address argument it has a known audience."""
+    """The recipients of an egress call that are not known (none for any other call). A pure destination (email,
+    web) where we cannot tell who receives it counts as unknown: fail closed. A reply on a resource (e.g. a ticket)
+    goes back to whoever wrote into it, so with no address argument it has a known audience."""
+    if call.action != "egress":
+        return []
     found = recipients_of(call)
     if not found and labels.classification is None:
         return [UNIDENTIFIED]
