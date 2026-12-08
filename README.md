@@ -92,6 +92,13 @@ docker run --rm -p 8200:8200 --cpus=4 --memory=8g \
   reachable (D-35). Its startup time is measured with the tool server already up; a tool server that starts later
   adds up to 60 s of waiting inside the kit.
 
+## Team
+| Member | Owns |
+|---|---|
+| Sumeet Gond ([@Sumeet138](https://github.com/Sumeet138)) | Broker core: catalogue context, policy engine, decision engine and explanations, hooks and fail modes; Bronze evidence; runtime policy demo; live mode; integration of all pull requests |
+| Ayush ([@ayuxy027](https://github.com/ayuxy027)) | Detection: flow rules and invariants, data lineage, recipients, value checks, encoded/split exfiltration, injection classifier and spotlighting, adaptive trust; red team; threat model |
+| Swapnil Patil ([@swapnilsubhashpatil](https://github.com/swapnilsubhashpatil)) | Tamper-evident audit log and `zt-audit`; eval harness and CI; container; SOC dashboard; proposal, architecture diagram and security evaluation report |
+
 ## Credits
 Built with AI-assisted coding (Claude Code). Sentinel Sandbox is built on AgentDojo (MIT, ETH Zurich).
 
