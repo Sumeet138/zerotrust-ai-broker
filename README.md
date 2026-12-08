@@ -99,6 +99,9 @@ Open-source tools we use directly:
 - [pytest](https://pytest.org) (MIT): tests
 - [Streamlit](https://streamlit.io) (Apache-2.0): the SOC dashboard (`dashboard/app.py`; a dev dependency, not in the
   broker container; usage statistics switched off in `.streamlit/config.toml`)
+- [Bricolage Grotesque](https://fonts.google.com/specimen/Bricolage+Grotesque) and
+  [Martian Mono](https://fonts.google.com/specimen/Martian+Mono) (SIL OFL): the SOC dashboard's type, in the landing
+  page's design system (loaded from Google Fonts; system fonts when offline)
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
   submission PDFs (`scripts/md_to_pdf.py`; not a broker dependency)
