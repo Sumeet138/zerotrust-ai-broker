@@ -30,6 +30,7 @@ module-root = "broker"
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.3",
+    "streamlit>=1.68.0",
 ]
 
 [tool.ruff]

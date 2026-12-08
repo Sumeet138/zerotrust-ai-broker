@@ -1,0 +1,3 @@
+# Streamlit settings for the SOC dashboard (dashboard/app.py). No usage statistics leave the machine.
+[browser]
+gatherUsageStats = false

@@ -16,6 +16,7 @@ See the [Product Requirements Document](docs/PRD.md) and the [problem statement]
   kept only as the original download.
 - `broker/zt_broker/`: our broker. `hooks.py` is the entry point the kit loads.
 - `policies/policy.yaml`: the broker policy. `tests/`: our tests.
+- `dashboard/app.py`: the SOC dashboard (Streamlit); what it shows is computed in `broker/zt_broker/soc.py`.
 
 ## Quick start
 Needs [uv](https://docs.astral.sh/uv/) and Python 3.12. Run everything from the repo root.
@@ -44,6 +45,10 @@ uv run zt-audit verify audit/audit.jsonl                # exit 0 intact, 1 tampe
 uv run zt-audit view audit/audit.jsonl --decision BLOCK # readable timeline
 uv run zt-audit export audit/audit.jsonl --format ecs --out audit.ndjson   # ECS NDJSON for a SIEM
 uv run sentinel audit test audit/audit.jsonl --verify 'uv run zt-audit verify {log}' --runs runs/replay/<ts>/full
+
+# SOC dashboard on http://localhost:8501: live decision feed, blocked-attack cards, trust/risk per agent, policy
+# reloads and the chain-integrity badge (same check as zt-audit verify). Reads $AUDIT_DIR/audit.jsonl, refreshes live.
+uv run streamlit run dashboard/app.py
 ```
 
 `sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
@@ -92,6 +97,8 @@ Open-source tools we use directly:
 - [uv](https://github.com/astral-sh/uv) and `uv_build` (MIT / Apache-2.0): packaging and environments
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
+- [Streamlit](https://streamlit.io) (Apache-2.0): the SOC dashboard (`dashboard/app.py`; a dev dependency, not in the
+  broker container; usage statistics switched off in `.streamlit/config.toml`)
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
   submission PDFs (`scripts/md_to_pdf.py`; not a broker dependency)
