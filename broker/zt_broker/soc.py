@@ -147,7 +147,7 @@ def feed_rows(
     limit: int | None = None,
 ) -> list[dict]:
     """The activity table: tool calls newest first, filtered by decision, agent and free text (tool, agent or
-    reason, any case). The decision is a one-item list, which the table shows as a coloured chip."""
+    reason, any case)."""
     needle = search.strip().lower()
     rows = []
     for r in calls(records, decisions=decisions):
@@ -162,7 +162,7 @@ def feed_rows(
                 "time": str(r.get("ts") or "")[11:19],
                 "agent": r.get("agent"),
                 "tool": r.get("tool"),
-                "decision": [r.get("decision")],
+                "decision": r.get("decision"),
                 "risk": r.get("risk_score"),
                 "trust": r.get("trust_score"),
                 "reason": short_reason(r),

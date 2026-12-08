@@ -1,38 +1,79 @@
-"""Smoke test for dashboard/app.py: the page runs on a real audit log without errors (ticket #27).
-
-What each panel shows is tested in test_soc.py; this only checks the Streamlit page draws it.
+"""Smoke test for dashboard/app.py (ticket #27): the Dash page builds, and each callback returns what its outputs
+expect for a real audit log. What the components show is tested in test_dashboard_views.py; the numbers in test_soc.py.
 """
 
+import importlib.util
+import sys
 from pathlib import Path
 
-from streamlit.testing.v1 import AppTest
+import pytest
 
 from zt_broker.audit.chain import AuditChain
 
-APP = str(Path(__file__).parent.parent / "dashboard" / "app.py")
+DASHBOARD = Path(__file__).parent.parent / "dashboard"
 KEY = "dashboard-test-key"
 
 
-def test_dashboard_draws_every_panel_from_an_intact_log(tmp_path, monkeypatch):
+@pytest.fixture
+def app(tmp_path, monkeypatch):
     chain = AuditChain(tmp_path, KEY.encode())
-    chain.append({"tool": "get_note", "agent": "writer", "decision": "ALLOW", "reason": "ok", "trust_score": 100})
-    chain.append({"tool": "drop_table", "agent": "writer", "decision": "BLOCK", "reason": "no", "summary": "no"})
-    monkeypatch.setenv("AUDIT_DIR", str(tmp_path))
+    chain.append(
+        {
+            "ts": "2026-01-01T09:00:01+00:00",
+            "tool": "get_note",
+            "agent": "writer",
+            "decision": "ALLOW",
+            "reason": "ALLOW: ok",
+            "trust_score": 100,
+            "risk_score": 0,
+        }
+    )
+    chain.append(
+        {
+            "ts": "2026-01-01T09:00:02+00:00",
+            "tool": "drop_table",
+            "agent": "writer",
+            "decision": "BLOCK",
+            "reason": "BLOCK: no",
+            "summary": "no",
+            "policy_ids": ["agents.writer.deny"],
+            "risk_score": 0,
+        }
+    )
+    monkeypatch.setenv("ZT_DASHBOARD_LOG", str(chain.log_path))
     monkeypatch.setenv("AUDIT_HMAC_KEY", KEY)
-
-    page = AppTest.from_file(APP, default_timeout=30).run()
-
-    assert not page.exception
-    metrics = {m.label: m.value for m in page.metric}
-    assert metrics["Tool calls"] == "2" and metrics["Blocked"] == "1"
-    assert any("Chain verified" in m.value for m in page.markdown)  # st.badge is drawn as markdown
-    assert [t.label for t in page.tabs] == ["Activity", "Blocked", "Agents", "Policy"]
+    monkeypatch.syspath_prepend(str(DASHBOARD))
+    spec = importlib.util.spec_from_file_location("dashboard_app", DASHBOARD / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    yield module
+    sys.modules.pop("views", None)
 
 
-def test_dashboard_says_where_it_looked_when_there_is_no_log(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUDIT_DIR", str(tmp_path))
+def test_the_header_cards_and_chart_come_from_the_log(app):
+    label, colour, _icon, tip, updated, metrics, chart, agents, _timeline, blocked, agent_names = app.refresh(0)
 
-    page = AppTest.from_file(APP, default_timeout=30).run()
+    assert (label, colour) == ("Chain verified", "teal")
+    assert "2 records" in tip and "2 records" in updated
+    assert len(metrics) == 4
+    assert chart == [{"minute": "09:00", "Allowed": 1, "Flagged": 0, "Sent to a human": 0, "Blocked": 1}]
+    assert blocked == "1" and agent_names == ["writer"]
 
-    assert not page.exception
-    assert "No audit log at" in page.info[0].value
+
+def test_the_tables_follow_the_filters(app):
+    activity, blocked = app.tables(0, "", "ALL", None)
+    assert [r["tool"] for r in activity] == ["drop_table", "get_note"]
+    assert [r["rule"] for r in blocked] == ["agents.writer.deny"]
+
+    only_allowed, _ = app.tables(0, "", "ALLOW", None)
+    assert [r["tool"] for r in only_allowed] == ["get_note"]
+    searched, _ = app.tables(0, "DROP", "ALL", None)
+    assert [r["tool"] for r in searched] == ["drop_table"]
+
+
+def test_without_a_log_the_page_says_where_it_looked(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "LOG", tmp_path / "nowhere" / "audit.jsonl")
+
+    label, _colour, _icon, tip, updated, *_ = app.refresh(0)
+
+    assert label == "Chain not checked" and "No audit log at" in tip and updated == "Waiting for the audit log"

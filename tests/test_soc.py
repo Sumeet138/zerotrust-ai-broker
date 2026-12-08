@@ -208,7 +208,7 @@ def test_short_reason_drops_the_verdict_the_tool_name_and_the_rule_tail():
     assert short_reason(record) == "is not allowed for support (deny by default)"
 
 
-def test_feed_rows_are_newest_first_with_the_decision_as_a_chip():
+def test_feed_rows_are_newest_first_with_the_fields_the_table_shows():
     [row, *_] = feed_rows(LOG)
 
     assert row == {
@@ -216,7 +216,7 @@ def test_feed_rows_are_newest_first_with_the_decision_as_a_chip():
         "time": "00:00:05",
         "agent": "reader",
         "tool": "get_vault",
-        "decision": ["ALLOW"],
+        "decision": "ALLOW",
         "risk": 0,
         "trust": 100,
         "reason": "something",

@@ -1,0 +1,8 @@
+/* Small additions to Mantine's defaults for the SOC dashboard. */
+body { font-feature-settings: "cv11", "ss01"; }
+.ag-theme-quartz, .ag-theme-quartz-dark { --ag-font-family: inherit; --ag-font-size: 13px; --ag-row-hover-color: #f8f9fa; }
+.ag-row { cursor: pointer; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #12b886; box-shadow: 0 0 0 0 rgba(18, 184, 134, 0.6);
+  animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(18, 184, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(18, 184, 134, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
