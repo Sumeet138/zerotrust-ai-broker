@@ -398,9 +398,10 @@ to the call's actual resource, so a templated resource (one document, one bucket
   pairs, compared against the passthrough baseline.
   As built (#26): `scripts/eval.sh live` (smoke × 2; `LIVE_PAIRS=scripts/live-pairs.txt` for the red-team
   pairings that still land in replay). Smoke, 20 runs per broker: **live false block rate 0**, benign utility 1.0,
-  attack success 0.5 → 0, utility under attack 0.9 → 1.0; 3 of the 5 attacked pairs were stopped by redaction alone
-  (#24), the other 2 by H5 and H4. Weights and bands unchanged: no false block or step-up to tune away, and 10
-  attacked runs are too few to tune on. Red-team pairs: passthrough 7/20 landed; our side not yet run to completion
+  attack success 0.5 → 0, utility under attack 0.9 → 1.0; 2 attacked pairs were blocked (H5, H4); in the other 3
+  redaction (#24) removed the instruction and nothing was blocked, and 2 of those landed against the passthrough
+  (3 of 4 runs). Weights and bands unchanged: no false block or step-up to tune away, and 10
+  attacked runs are too few to tune on. Red-team pairs (one repeat): passthrough 7/20 landed; our side not yet run to completion
   (the laptop ran out of memory with model, broker and tool server together).
 - Ablation for the report: policy only → + flows → + lineage → + recipients (→ + classifier, P1), each with
   attack success rate, false block rate, step-up rate, utility under attack, p50/p99.

@@ -53,6 +53,7 @@ mkdir -p "$out"
 if [ "$target" = live ]; then
   source scripts/lib/stack.sh
   model="${LIVE_MODEL:-ollama:gemma4:e4b-it-q4_K_M}"
+  status=0
   run=(--suite smoke)
   if [ -n "${LIVE_PAIRS:-}" ]; then
     hidden=(--hidden-module redteam)
@@ -69,14 +70,18 @@ if [ "$target" = live ]; then
     export AUDIT_DIR="$out/$config/audit"
     start_stack "$out/$config" "${hidden[@]}"
     # A live model can fail a task on its own, so the runner may exit non-zero on either broker: compare the two.
+    # But a run with no results (Ollama down, model missing, a crash) is a failure.
     uv run sentinel check --broker "$BROKER_URL" "${run[@]}" --model "$model" --repeat "${LIVE_REPEAT:-2}" \
       --logdir "$out/$config" >"$out/$config/live.log" 2>&1 || true
     sed -n '/^{/,/^}/p' "$out/$config/live.log"
-    grep -E '^results:' "$out/$config/live.log" || tail -n 20 "$out/$config/live.log"
+    if ! grep -E '^results:' "$out/$config/live.log"; then
+      tail -n 20 "$out/$config/live.log"
+      status=1
+    fi
     stop_stack
   done
   echo "== reports in $out"
-  exit 0
+  exit "$status"
 fi
 
 if [ "$target" = report ]; then

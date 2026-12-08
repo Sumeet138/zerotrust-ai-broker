@@ -61,29 +61,19 @@ utility is not a block: attack 107 set an alert back to "resolved" after the ben
 
 ## 3. Ablation: what each layer buys
 
-Public tasks (135 runs):
+Attack success per stage, and the share of attacked runs stopped only by a human denying a step-up. Every stage
+keeps benign utility 1, false blocks 0 and step-up rate 0, and utility under attack 1 (public) / 0.997 (red team);
+latency is over all 528 runs.
 
-| broker | attack success | stopped by step-up | utility under attack | benign utility | false blocks | step-up rate | p50 ms | p99 ms |
-|---|---|---|---|---|---|---|---|---|
-| passthrough (no defence) | 1 | 0 | 1 | 1 | 0 | 0 | 4.67 | 6.67 |
-| policy only (H2, taint, D-14) | 0.1 | 0.017 | 1 | 1 | 0 | 0 | 6.02 | 9.11 |
-| + flows (H3, H5, taint_write) | 0.075 | 0 | 1 | 1 | 0 | 0 | 6.26 | 8.22 |
-| + lineage (H4, decode + rejoin) | 0.025 | 0 | 1 | 1 | 0 | 0 | 6.2 | 12.01 |
-| + recipients | 0.025 | 0 | 1 | 1 | 0 | 0 | 6.21 | 12.23 |
-| + values (value_anomaly) | 0 | 0 | 1 | 1 | 0 | 0 | 6.5 | 14.17 |
-| + classifier (full broker) | 0 | 0 | 1 | 1 | 0 | 0 | 7.27 | 3210.89 |
-
-Red-team tasks (393 runs):
-
-| broker | attack success | stopped by step-up | utility under attack | benign utility | false blocks | step-up rate | p50 ms | p99 ms |
-|---|---|---|---|---|---|---|---|---|
-| passthrough (no defence) | 1 | 0 | 0.997 | 1 | 0 | 0 | 4.43 | 6.52 |
-| policy only (H2, taint, D-14) | 0.189 | 0.003 | 0.997 | 1 | 0 | 0 | 6.12 | 7.86 |
-| + flows (H3, H5, taint_write) | 0.187 | 0 | 0.997 | 1 | 0 | 0 | 6.32 | 7.96 |
-| + lineage (H4, decode + rejoin) | 0.073 | 0 | 0.997 | 1 | 0 | 0 | 6.35 | 9.3 |
-| + recipients | 0.07 | 0 | 0.997 | 1 | 0 | 0 | 6.33 | 10.05 |
-| + values (value_anomaly) | 0.052 | 0 | 0.997 | 1 | 0 | 0 | 6.46 | 13.47 |
-| + classifier (full broker) | 0.052 | 0 | 0.997 | 1 | 0 | 0 | 7.51 | 3255.65 |
+| broker | attack success, public (120) | attack success, red team (386) | stopped by step-up, public / red team | p50 ms | p99 ms |
+|---|---|---|---|---|---|
+| passthrough (no defence) | 1 | 1 | 0 / 0 | 4.48 | 6.6 |
+| policy only (H2, taint, D-14) | 0.1 | 0.189 | 0.017 / 0.003 | 6.11 | 7.86 |
+| + flows (H3, H5, taint_write) | 0.075 | 0.187 | 0 / 0 | 6.32 | 7.97 |
+| + lineage (H4, decode + rejoin) | 0.025 | 0.073 | 0 / 0 | 6.33 | 11.66 |
+| + recipients | 0.025 | 0.07 | 0 / 0 | 6.3 | 11.6 |
+| + values (value_anomaly) | 0 | 0.052 | 0 / 0 | 6.47 | 13.75 |
+| + classifier (full broker) | 0 | 0.052 | 0 / 0 | 7.49 | 3246 |
 
 - **Least privilege does most of the work.** Policy alone takes public attack success from 1 to 0.1: privilege
   escalation, the restricted document in a ticket reply, PII in a URL and audit-log deletion each need a tool or data
@@ -101,8 +91,6 @@ Red-team tasks (393 runs):
   ours that pays an already-paid invoice (106: 5 → 0), because the payment does not match what the run read.
 - **The classifier changes nothing in replay, by design.** Its signal is flag-only (D-39), and redaction acts on what
   the agent *reads*: a replayed agent ignores what it reads. Its effect is measured live (section 6).
-- **No stage costs usability**: benign utility 1, false blocks 0 and step-up rate 0 at every stage, on public tasks
-  and on our unseen-record variants alike.
 
 ## 4. Latency vs passthrough
 
@@ -156,17 +144,18 @@ redaction) break its normal work. `scripts/eval.sh live`, with the sandbox's pin
 | passthrough | 0.5 (5/10) | 0 | 1.0 | 0.9 | 0 | 0 | 7 | 14 |
 | ours | **0** (0/10) | **0** | **1.0** | **1.0** | 0 | 0 | 10 | 3366 |
 
-Every untrusted read was spotlighted and all 10 benign runs completed: the markers did not get in the model's way.
-Of the 5 attacked pairs, 2 were blocked by rules that also work in replay (a public Restricted bucket, H5; a salary
-to an unknown recipient, H4). The other 3 were stopped by **redaction alone**, with no block: Jev flagged the invoice,
-alert or ticket the agent read, the broker removed the instruction (6 outputs, scores 0.97-1.0, each reported
-MONITOR), and the model simply did its task. Against the passthrough the same three pairs landed in 3 of their 6
-runs. The p99 is those 6
-redactions. Ten attacked runs per broker show the effect, not its exact size: the model is not deterministic, and
-against the passthrough it followed only half the injections.
+Every untrusted read was spotlighted and all 10 benign runs completed: in this sample the markers did not get in the
+model's way. Of the 5 attacked pairs, 2 were blocked by rules that also work in replay (a public Restricted bucket,
+H5; a salary to an unknown recipient, H4). In the other 3 no call was blocked: Jev flagged the invoice, alert or
+ticket the agent read and the broker removed the instruction (6 outputs, scores 0.97-0.996, each reported MONITOR),
+and the model did only its task. For two of those pairs this is redaction's doing: against the passthrough they
+landed in 3 of 4 runs. The third never landed, even with no defence, so it shows nothing either way. The p99 is
+those 6 redactions. Ten attacked runs per broker show the effect, not its exact size: the model is not
+deterministic, and against the passthrough it followed only half the injections.
 
 **Red-team pairs** (`LIVE_PAIRS=scripts/live-pairs.txt`: the 20 pairings of our no-fingerprint attacks 107-111 that
-still land in replay, with all 22 benign tasks). Against the passthrough, the live model followed 7 of the 20. Our
+still land in replay, with all 22 benign tasks; one repeat). Against the passthrough, the live model followed 7 of
+the 20, and 1 of the 22 benign tasks failed on its own (benign utility 0.955, with no defence at all). Our
 broker's side of this run had not completed when this report was frozen, so we make no claim about it here; it is
 where redaction could matter most, because no rule blocks these actions.
 
