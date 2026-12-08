@@ -1,7 +1,7 @@
 # SPEC: ZeroTrust AI Broker
 
-**Status:** agreed 7 Dec 2026 (design review session). **This file is the single source of truth.** Where it
-conflicts with [DESIGN.md](DESIGN.md), this file wins. Tickets link to sections here.
+**Status:** agreed 7 Dec 2026 (design review session). **This file is the single source of truth** for the
+broker's design. Tickets link to sections here.
 
 Related: [RULES.md](RULES.md) (what can disqualify us) · [DOMAIN.md](DOMAIN.md) (background).
 

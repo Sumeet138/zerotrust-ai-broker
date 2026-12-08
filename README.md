@@ -6,7 +6,6 @@ See the [problem statement](sandbox/sentinel-sandbox/docs/contest/ZeroTrust_AI_P
 
 ## Repo layout
 - `docs/SPEC.md`: **the agreed spec, single source of truth** (decisions log, rejected alternatives)
-- `docs/DESIGN.md`: high-level design (architecture, components, decision logic, team split)
 - `docs/DOMAIN.md`: domain primer on agentic AI security (threats, defences, what it means for us)
 - `docs/RULES.md`: competition rules and guardrails. **Read before coding**; breaking them can disqualify us.
 - `docs/PROVENANCE.md`: how this repository's history was reconstructed from the integration history.
