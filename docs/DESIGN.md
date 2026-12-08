@@ -6,7 +6,7 @@ One sentence: **a security checkpoint that every AI agent tool call must pass th
 what they're allowed to do, whether they've been manipulated, then allows, flags, asks a human or blocks, and
 writes a tamper-proof record of it.
 
-See also: [PRD.md](PRD.md) (requirements), [DOMAIN.md](DOMAIN.md) (background), [RULES.md](RULES.md) (what can
+See also: [DOMAIN.md](DOMAIN.md) (background), [RULES.md](RULES.md) (what can
 disqualify us).
 
 ## The big picture

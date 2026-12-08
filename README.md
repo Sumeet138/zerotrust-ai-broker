@@ -2,18 +2,16 @@
 
 Open-source inline MCP security broker for the Techfest 2026-27 (IIT Bombay × Zscaler) **ZeroTrust AI: Securing the Agentic Enterprise** challenge. It sits between autonomous AI agents and their tools to verify agent identity, enforce least-privilege policies, detect prompt injection and data exfiltration in real time, make graded explainable trust decisions (ALLOW / ALLOW WITH MONITORING / STEP-UP VALIDATION / BLOCK), and record a tamper-evident audit trail.
 
-See the [Product Requirements Document](docs/PRD.md) and the [problem statement](docs/Zscaler_ZeroTrust_AI_Problem_Statement.pdf).
+See the [problem statement](sandbox/sentinel-sandbox/docs/contest/ZeroTrust_AI_Problem_Statement.md) and the [spec](docs/SPEC.md).
 
 ## Repo layout
 - `docs/SPEC.md`: **the agreed spec, single source of truth** (decisions log, rejected alternatives)
-- `docs/TICKETS.md`: work breakdown linked to GitHub Issues
-- `docs/PRD.md`: product requirements
 - `docs/DESIGN.md`: high-level design (architecture, components, decision logic, team split)
 - `docs/DOMAIN.md`: domain primer on agentic AI security (threats, defences, what it means for us)
 - `docs/RULES.md`: competition rules and guardrails. **Read before coding**; breaking them can disqualify us.
+- `docs/PROVENANCE.md`: how this repository's history was reconstructed from the integration history.
 - `sandbox/sentinel-sandbox/`: the official Sentinel Sandbox kit (MIT, see its NOTICE). This unzipped tree is what
-  we install (path dependency) and is the source of truth; do not edit it. `sandbox/sentinel-sandbox-v1.1.zip` is
-  kept only as the original download.
+  we install (path dependency) and is the source of truth; do not edit it.
 - `broker/zt_broker/`: our broker. `hooks.py` is the entry point the kit loads.
 - `policies/policy.yaml`: the broker policy. `tests/`: our tests.
 - `dashboard/`: the SOC dashboard (Dash + Mantine): `app.py` layout and live updates, `views.py` components; what
