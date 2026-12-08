@@ -50,6 +50,7 @@ P1/P2 work after the first submission, if shortlisted.
 | [#23](https://github.com/Sumeet138/zerotrust-ai-broker/issues/23) | Classifier bake-off + Wolf Defender Jev integration | Ayush | P1 | detect | §4.6 D-11 |
 | [#24](https://github.com/Sumeet138/zerotrust-ai-broker/issues/24) | Output spotlighting + high-confidence redaction in inspect() | Ayush | P1 | detect | §4.7 D-13 |
 | [#25](https://github.com/Sumeet138/zerotrust-ai-broker/issues/25) | Value checks: bank account on file, payment outliers, ACL/IAM change details | Ayush | P1 | detect | §4.2 |
+| [#49](https://github.com/Sumeet138/zerotrust-ai-broker/issues/49) | Encoded and split exfiltration: decode and reassemble before lineage matching | Ayush | P0 | detect | §4.4 D-38 |
 | [#26](https://github.com/Sumeet138/zerotrust-ai-broker/issues/26) | Live mode: Ollama + gemma4 setup, smoke runs, tuning | Sumeet | P1 | infra | §9 |
 | [#27](https://github.com/Sumeet138/zerotrust-ai-broker/issues/27) | SOC dashboard (Streamlit) | Swapnil | P2 | audit | §11 |
 | [#28](https://github.com/Sumeet138/zerotrust-ai-broker/issues/28) | Adaptive Trust | Ayush | P2 | detect | §5.1 §11 |
