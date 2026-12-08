@@ -12,7 +12,8 @@ from zt_broker import soc
 from zt_broker.decision import SEVERITY
 
 VERDICTS = list(SEVERITY)  # ALLOW, MONITOR, STEP_UP, BLOCK
-COLOUR = {"ALLOW": "teal", "MONITOR": "yellow", "STEP_UP": "violet", "BLOCK": "red"}  # Mantine palette names
+# Monochrome with one accent: greys for every decision except BLOCK, the one that needs attention.
+COLOUR = {"ALLOW": "gray.7", "MONITOR": "gray.5", "STEP_UP": "gray.3", "BLOCK": "red.6"}  # Mantine colour.shade
 LABEL = {"ALLOW": "Allowed", "MONITOR": "Flagged", "STEP_UP": "Sent to a human", "BLOCK": "Blocked"}
 LOW_TRUST = 60  # below this, Adaptive Trust turns ALLOW into MONITOR (zt_broker/trust.py)
 
@@ -32,7 +33,7 @@ def summary(records: list[dict]):
         return dmc.Text("No tool calls yet. Start the broker and run a task.", c="dimmed", size="sm")
     count = {d: sum(1 for r in calls if r.get("decision") == d) for d in VERDICTS}
     donut = dmc.DonutChart(
-        data=[{"name": LABEL[d], "value": count[d], "color": f"{COLOUR[d]}.6"} for d in VERDICTS if count[d]],
+        data=[{"name": LABEL[d], "value": count[d], "color": COLOUR[d]} for d in VERDICTS if count[d]],
         chartLabel=f"{total:,} calls",
         size=150,
         thickness=18,
@@ -51,7 +52,7 @@ def summary(records: list[dict]):
                     dmc.Group(
                         gap=6,
                         children=[
-                            dmc.Box(w=8, h=8, bg=f"{COLOUR[d]}.6", style={"borderRadius": "50%"}),
+                            dmc.Box(w=8, h=8, bg=COLOUR[d], style={"borderRadius": "50%"}),
                             dmc.Text(LABEL[d], size="sm", c="dimmed"),
                         ],
                     ),
@@ -78,7 +79,7 @@ def chart_rows(records: list[dict]) -> list[dict]:
     return [{"minute": m["minute"], **{LABEL[d]: m[d] for d in VERDICTS}} for m in soc.per_minute(records)]
 
 
-CHART_SERIES = [{"name": LABEL[d], "color": f"{COLOUR[d]}.6"} for d in VERDICTS]
+CHART_SERIES = [{"name": LABEL[d], "color": COLOUR[d]} for d in VERDICTS]
 
 
 # ---- agents ------------------------------------------------------------------------------------------------------
@@ -105,13 +106,13 @@ def agent_rows(gauges: dict) -> list:
                             dmc.Group(
                                 gap=6,
                                 children=[
-                                    dmc.Badge("Low", color="yellow", variant="light", size="xs") if low else None,
+                                    dmc.Text("Low", size="xs", c="dimmed") if low else None,
                                     dmc.Text(str(trust), size="xs", fw=600),
                                 ],
                             ),
                         ],
                     ),
-                    dmc.Progress(value=trust, color="yellow" if low else "teal", size="sm", radius="xl"),
+                    dmc.Progress(value=trust, color="gray.4", size="sm", radius="xl"),
                 ],
             )
         counts = g["decisions"]
@@ -172,7 +173,7 @@ def details(record: dict):
             dmc.Alert(
                 str(record["remediation"]),
                 title="What to do instead",
-                color="blue",
+                color="gray",
                 variant="light",
                 icon=icon("tabler:bulb"),
             )
@@ -249,7 +250,7 @@ def reload_timeline(entries: list[dict]):
             dmc.TimelineItem(
                 title=title,
                 bullet=icon("tabler:check" if e["applied"] else "tabler:x", 12),
-                color="teal" if e["applied"] else "red",
+                color="gray" if e["applied"] else "red",
                 children=[
                     dmc.Text(str(e["ts"] or "")[11:19], size="xs", c="dimmed"),
                     dmc.Text(str(e["error"]), size="sm", c="red") if e["error"] else None,

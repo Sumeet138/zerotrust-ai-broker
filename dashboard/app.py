@@ -26,7 +26,7 @@ from zt_broker.audit.cli import find_key, read_records
 LOG = Path(os.environ.get("ZT_DASHBOARD_LOG", default_audit_dir() / LOG_NAME))
 REFRESH_SECONDS = int(os.environ.get("ZT_DASHBOARD_REFRESH", "3"))
 CHAIN = {
-    "intact": ("Chain verified", "teal", "tabler:shield-check"),
+    "intact": ("Chain verified", "gray", "tabler:shield-check"),
     "tampered": ("Chain broken", "red", "tabler:shield-x"),
 }
 
@@ -222,7 +222,7 @@ main = dmc.Container(
                                 "Blocked",
                                 value="blocked",
                                 leftSection=views.icon("tabler:shield-x"),
-                                rightSection=dmc.Badge(id="blocked-count", size="xs", color="red", variant="light"),
+                                rightSection=dmc.Badge(id="blocked-count", size="xs", color="gray", variant="light"),
                             ),
                             dmc.TabsTab("Policy", value="policy", leftSection=views.icon("tabler:file-settings")),
                         ]
@@ -246,7 +246,7 @@ app.index_string = app.index_string.replace(
 )
 app.layout = dmc.MantineProvider(
     theme={
-        "primaryColor": "teal",
+        "primaryColor": "gray",
         "defaultRadius": "md",
         # A soft slate dark scale (text to page background), less harsh than black: page #101216, cards #1a1d23
         "colors": {
@@ -306,7 +306,7 @@ def refresh(_):
         badge = soc.integrity(LOG, find_key(None))
     else:
         badge = {"state": "missing", "text": f"No audit log at {LOG} yet: start the broker, or pass --log."}
-    label, colour, icon_name = CHAIN.get(badge["state"], ("Chain not checked", "yellow", "tabler:shield-question"))
+    label, colour, icon_name = CHAIN.get(badge["state"], ("Chain not checked", "gray", "tabler:shield-question"))
     gauges = soc.agent_gauges(records)
     blocked = sum(1 for r in soc.calls(records) if r.get("decision") == "BLOCK")
     updated = f"Live · {len(records):,} records · every {REFRESH_SECONDS} s" if records else "Waiting for the audit log"
