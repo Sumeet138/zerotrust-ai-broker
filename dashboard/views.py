@@ -21,82 +21,54 @@ def icon(name: str, size: int = 16) -> DashIconify:
     return DashIconify(icon=name, width=size)
 
 
-# ---- metric cards ------------------------------------------------------------------------------------------------
+# ---- summary -----------------------------------------------------------------------------------------------------
 
 
-def metric_cards(records: list[dict]) -> list:
-    """Tool calls, blocked, flagged, sent to a human: count, share of all calls, a trend for the last half hour."""
+def summary(records: list[dict]):
+    """How every tool call was decided: a donut of the split (total in the middle) and the plain numbers beside it."""
     calls = soc.calls(records)
     total = len(calls)
+    if not total:
+        return dmc.Text("No tool calls yet. Start the broker and run a task.", c="dimmed", size="sm")
     count = {d: sum(1 for r in calls if r.get("decision") == d) for d in VERDICTS}
-    minutes = soc.per_minute(records)[-30:]
-
-    def share(n: int) -> str:
-        return f"{n / total:.0%} of calls" if total else "no calls yet"
-
-    cards = [
-        (
-            "Tool calls",
-            total,
-            f"over {len(minutes)} min" if total else "no calls yet",
-            "blue",
-            "tabler:activity",
-            [sum(m[d] for d in VERDICTS) for m in minutes],
-        ),
-        ("Blocked", count["BLOCK"], share(count["BLOCK"]), "red", "tabler:shield-x", [m["BLOCK"] for m in minutes]),
-        (
-            "Flagged",
-            count["MONITOR"],
-            share(count["MONITOR"]),
-            "yellow",
-            "tabler:flag",
-            [m["MONITOR"] for m in minutes],
-        ),
-        (
-            "Sent to a human",
-            count["STEP_UP"],
-            share(count["STEP_UP"]),
-            "violet",
-            "tabler:user-check",
-            [m["STEP_UP"] for m in minutes],
-        ),
-    ]
-    return [_metric(*card) for card in cards]
-
-
-def _metric(label: str, value: int, note: str, colour: str, icon_name: str, series: list[int]):
-    return dmc.Paper(
-        withBorder=True,
-        radius="md",
-        p="md",
+    donut = dmc.DonutChart(
+        data=[{"name": LABEL[d], "value": count[d], "color": f"{COLOUR[d]}.6"} for d in VERDICTS if count[d]],
+        chartLabel=f"{total:,} calls",
+        size=150,
+        thickness=18,
+        paddingAngle=2,
+        withTooltip=True,
+        tooltipDataSource="segment",
+    )
+    stats = dmc.SimpleGrid(
+        cols=2,
+        spacing="lg",
+        verticalSpacing="md",
         children=[
-            dmc.Group(
-                justify="space-between",
+            dmc.Stack(
+                gap=2,
                 children=[
-                    dmc.Text(label, size="sm", c="dimmed", fw=500),
-                    dmc.ThemeIcon(icon(icon_name, 18), variant="light", color=colour, size="md", radius="md"),
+                    dmc.Group(
+                        gap=6,
+                        children=[
+                            dmc.Box(w=8, h=8, bg=f"{COLOUR[d]}.6", style={"borderRadius": "50%"}),
+                            dmc.Text(LABEL[d], size="sm", c="dimmed"),
+                        ],
+                    ),
+                    dmc.Group(
+                        gap=8,
+                        align="baseline",
+                        children=[
+                            dmc.Text(f"{count[d]:,}", fz=24, fw=650, lh=1.1),
+                            dmc.Text(f"{count[d] / total:.0%}", size="sm", c="dimmed"),
+                        ],
+                    ),
                 ],
-            ),
-            dmc.Group(
-                align="flex-end",
-                gap="xs",
-                mt="xs",
-                children=[
-                    dmc.Text(f"{value:,}", fz=28, fw=700, lh=1),
-                    dmc.Badge(note, variant="light", color=colour, size="sm", radius="sm"),
-                ],
-            ),
-            dmc.Sparkline(
-                data=series or [0, 0],
-                h=36,
-                mt="sm",
-                curveType="monotone",
-                color=f"{colour}.6",
-                fillOpacity=0.25,
-                strokeWidth=1.5,
-            ),
+            )
+            for d in VERDICTS
         ],
     )
+    return dmc.Group(gap=40, align="center", wrap="nowrap", children=[donut, stats])
 
 
 # ---- chart -------------------------------------------------------------------------------------------------------
@@ -155,13 +127,10 @@ def agent_rows(gauges: dict) -> list:
                         ],
                     ),
                     trust_part,
-                    dmc.Group(
-                        gap=6,
-                        children=[
-                            dmc.Badge(f"{counts[d]:,} {LABEL[d].lower()}", color=COLOUR[d], variant="light", size="xs")
-                            for d in VERDICTS
-                            if counts[d]
-                        ],
+                    dmc.Text(
+                        " · ".join(f"{counts[d]:,} {LABEL[d].lower()}" for d in VERDICTS if counts[d]),
+                        size="xs",
+                        c="dimmed",
                     ),
                 ],
             )

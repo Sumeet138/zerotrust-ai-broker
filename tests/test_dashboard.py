@@ -3,10 +3,12 @@ expect for a real audit log. What the components show is tested in test_dashboar
 """
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
 import pytest
+from plotly.utils import PlotlyJSONEncoder
 
 from zt_broker.audit.chain import AuditChain
 
@@ -50,12 +52,12 @@ def app(tmp_path, monkeypatch):
     sys.modules.pop("views", None)
 
 
-def test_the_header_cards_and_chart_come_from_the_log(app):
-    label, colour, _icon, tip, updated, metrics, chart, agents, _timeline, blocked, agent_names = app.refresh(0)
+def test_the_header_summary_and_chart_come_from_the_log(app):
+    label, colour, _icon, tip, updated, summary, chart, agents, _timeline, blocked, agent_names = app.refresh(0)
 
     assert (label, colour) == ("Chain verified", "teal")
     assert "2 records" in tip and "2 records" in updated
-    assert len(metrics) == 4
+    assert "2 calls" in json.dumps(summary, cls=PlotlyJSONEncoder)
     assert chart == [{"minute": "09:00", "Allowed": 1, "Flagged": 0, "Sent to a human": 0, "Blocked": 1}]
     assert blocked == "1" and agent_names == ["writer"]
 

@@ -91,7 +91,7 @@ def grid(grid_id: str, columns: list[dict]) -> dag.AgGrid:
 
 
 def card(title: str, body) -> dmc.Paper:
-    return dmc.Paper(withBorder=True, radius="md", p="md", children=[dmc.Text(title, fw=600, mb="sm"), body])
+    return dmc.Paper(withBorder=True, radius="md", p="md", h="100%", children=[dmc.Text(title, fw=600, mb="sm"), body])
 
 
 header = dmc.Container(
@@ -185,15 +185,25 @@ main = dmc.Container(
     size="xl",
     py="lg",
     children=[
-        dmc.SimpleGrid(id="metrics", cols={"base": 1, "sm": 2, "lg": 4}, spacing="md"),
+        dmc.Grid(
+            gap="md",
+            children=[
+                dmc.GridCol(span={"base": 12, "lg": 5}, children=card("How calls were decided", dmc.Box(id="summary"))),
+                dmc.GridCol(
+                    span={"base": 12, "lg": 7},
+                    children=card("Decisions per minute", chart),
+                ),
+            ],
+        ),
         dmc.Grid(
             mt="md",
             gap="md",
             children=[
-                dmc.GridCol(span={"base": 12, "lg": 8}, children=card("Decisions per minute", chart)),
                 dmc.GridCol(
-                    span={"base": 12, "lg": 4},
-                    children=card("Agents", dmc.ScrollArea(h=260, children=dmc.Stack(id="agents", gap="lg"))),
+                    span=12,
+                    children=card(
+                        "Agents", dmc.SimpleGrid(id="agents", cols={"base": 1, "sm": 2, "lg": 3}, spacing="xl")
+                    ),
                 ),
             ],
         ),
@@ -281,7 +291,7 @@ app.layout = dmc.MantineProvider(
     Output("chain", "leftSection"),
     Output("chain-tip", "label"),
     Output("updated", "children"),
-    Output("metrics", "children"),
+    Output("summary", "children"),
     Output("chart", "data"),
     Output("agents", "children"),
     Output("timeline", "children"),
@@ -290,7 +300,7 @@ app.layout = dmc.MantineProvider(
     Input("tick", "n_intervals"),
 )
 def refresh(_):
-    """Header, cards, chart, agents and policy timeline, on every tick."""
+    """Header, summary, chart, agents and policy timeline, on every tick."""
     records = load()
     if LOG.is_file():
         badge = soc.integrity(LOG, find_key(None))
@@ -306,7 +316,7 @@ def refresh(_):
         views.icon(icon_name),
         badge["text"],
         updated,
-        views.metric_cards(records),
+        views.summary(records),
         views.chart_rows(records),
         views.agent_rows(gauges),
         views.reload_timeline(soc.reloads(records)),

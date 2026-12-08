@@ -37,19 +37,21 @@ def call(seq, decision, **fields):
     }
 
 
-def test_four_metric_cards_with_counts_and_shares():
+def test_summary_is_a_donut_of_the_split_with_plain_counts_and_shares():
     records = [call(1, "ALLOW"), call(2, "BLOCK"), call(3, "BLOCK"), call(4, "MONITOR")]
 
-    cards = views.metric_cards(records)
+    text = text_of(views.summary(records))
 
-    assert len(cards) == 4
-    text = text_of(cards)
-    assert '"4"' in text and "Tool calls" in text
-    assert "50% of calls" in text  # 2 of 4 blocked
+    assert '"chartLabel": "4 calls"' in text
+    assert '"name": "Blocked", "value": 2' in text
+    assert "50%" in text  # 2 of 4 blocked
+    assert "tabler:" not in text and "Sparkline" not in text  # no icons, no trend lines
 
 
-def test_metric_cards_on_an_empty_log_say_so():
-    assert "no calls yet" in text_of(views.metric_cards([]))
+def test_summary_of_an_empty_log_says_so():
+    text = text_of(views.summary([]))
+
+    assert "No tool calls yet" in text
 
 
 def test_details_show_reason_fix_signals_rules_and_arguments_as_text():
