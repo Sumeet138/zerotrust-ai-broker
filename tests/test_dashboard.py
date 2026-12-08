@@ -55,7 +55,7 @@ def app(tmp_path, monkeypatch):
 def test_the_header_summary_and_chart_come_from_the_log(app):
     label, colour, _icon, tip, updated, summary, chart, agents, _timeline, blocked, agent_names = app.refresh(0)
 
-    assert (label, colour) == ("Chain verified", "gray")
+    assert (label, colour) == ("Chain verified", "brand")
     assert "2 records" in tip and "2 records" in updated
     assert "2 calls" in json.dumps(summary, cls=PlotlyJSONEncoder)
     assert chart == [{"minute": "09:00", "Allowed": 1, "Flagged": 0, "Sent to a human": 0, "Blocked": 1}]

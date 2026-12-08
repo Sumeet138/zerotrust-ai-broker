@@ -2,13 +2,18 @@
 // values from the audit log are always shown as text, never as HTML.
 var dagcomponentfuncs = (window.dashAgGridComponentFunctions = window.dashAgGridComponentFunctions || {});
 
-// A decision as a pill in plain words (the broker's own term on hover): "Allowed", "Flagged", "Sent to a human" in
-// grey, "Blocked" in red.
+// A decision as a pill in plain words (the broker's own term on hover): "Allowed" green, "Flagged" amber,
+// "Sent to a human" grey, "Blocked" rust.
 dagcomponentfuncs.DecisionBadge = function (props) {
   var words = { ALLOW: "Allowed", MONITOR: "Flagged", STEP_UP: "Sent to a human", BLOCK: "Blocked" };
-  // [background, text]: neutral grey for every decision, red only for BLOCK
-  var neutral = ["rgba(134, 142, 150, 0.14)", "#b1b5bf"];
-  var pair = props.value === "BLOCK" ? ["rgba(250, 82, 82, 0.16)", "#ff8787"] : neutral;
+  // [background, text], from the page's three hues (dashboard/views.py): green, amber, rust; grey for STEP_UP
+  var colours = {
+    ALLOW: ["rgba(63, 158, 134, 0.16)", "#6fc2aa"],
+    MONITOR: ["rgba(224, 164, 58, 0.16)", "#ecc27a"],
+    STEP_UP: ["rgba(139, 145, 157, 0.16)", "#b1b5bf"],
+    BLOCK: ["rgba(224, 106, 78, 0.18)", "#f0957f"],
+  };
+  var pair = colours[props.value] || colours.STEP_UP;
   return React.createElement(
     "span",
     {
@@ -22,13 +27,13 @@ dagcomponentfuncs.DecisionBadge = function (props) {
   );
 };
 
-// A 0-100 risk score as a thin bar with the number; grey, red from 75 (the policy's block band).
+// A 0-100 risk score as a thin bar with the number: green below 20, amber from 20, rust from 75 (the policy bands).
 dagcomponentfuncs.RiskBar = function (props) {
   if (props.value === null || props.value === undefined) {
     return React.createElement("span", { style: { color: "#666d7a" } }, "-");
   }
   var v = Math.max(0, Math.min(100, Number(props.value)));
-  var colour = v >= 75 ? "#fa5252" : "#868e96"; // grey, red only in the block band
+  var colour = v >= 75 ? "#e06a4e" : v >= 20 ? "#e0a43a" : "#3f9e86"; // the policy bands: low, review, block
   return React.createElement(
     "div",
     { style: { display: "flex", alignItems: "center", gap: "8px", height: "100%" } },

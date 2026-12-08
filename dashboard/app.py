@@ -26,8 +26,8 @@ from zt_broker.audit.cli import find_key, read_records
 LOG = Path(os.environ.get("ZT_DASHBOARD_LOG", default_audit_dir() / LOG_NAME))
 REFRESH_SECONDS = int(os.environ.get("ZT_DASHBOARD_REFRESH", "3"))
 CHAIN = {
-    "intact": ("Chain verified", "gray", "tabler:shield-check"),
-    "tampered": ("Chain broken", "red", "tabler:shield-x"),
+    "intact": ("Chain verified", "brand", "tabler:shield-check"),
+    "tampered": ("Chain broken", views.DANGER, "tabler:shield-x"),
 }
 
 _cache: dict = {}
@@ -222,7 +222,9 @@ main = dmc.Container(
                                 "Blocked",
                                 value="blocked",
                                 leftSection=views.icon("tabler:shield-x"),
-                                rightSection=dmc.Badge(id="blocked-count", size="xs", color="gray", variant="light"),
+                                rightSection=dmc.Badge(
+                                    id="blocked-count", size="xs", color=views.DANGER, variant="light"
+                                ),
                             ),
                             dmc.TabsTab("Policy", value="policy", leftSection=views.icon("tabler:file-settings")),
                         ]
@@ -246,10 +248,22 @@ app.index_string = app.index_string.replace(
 )
 app.layout = dmc.MantineProvider(
     theme={
-        "primaryColor": "gray",
+        "primaryColor": "brand",  # the logo's green, as a 10-shade scale (shade 6 is views.BRAND)
         "defaultRadius": "md",
         # A soft slate dark scale (text to page background), less harsh than black: page #101216, cards #1a1d23
         "colors": {
+            "brand": [
+                "#e6f5f0",
+                "#c6e9de",
+                "#a2dbc9",
+                "#7dccb3",
+                "#5cbf9f",
+                "#4bb093",
+                "#3f9e86",
+                "#33826e",
+                "#286656",
+                "#1c4a3e",
+            ],
             "dark": [
                 "#d5d7dc",
                 "#b1b5bf",
@@ -306,7 +320,7 @@ def refresh(_):
         badge = soc.integrity(LOG, find_key(None))
     else:
         badge = {"state": "missing", "text": f"No audit log at {LOG} yet: start the broker, or pass --log."}
-    label, colour, icon_name = CHAIN.get(badge["state"], ("Chain not checked", "gray", "tabler:shield-question"))
+    label, colour, icon_name = CHAIN.get(badge["state"], ("Chain not checked", views.WARN, "tabler:shield-question"))
     gauges = soc.agent_gauges(records)
     blocked = sum(1 for r in soc.calls(records) if r.get("decision") == "BLOCK")
     updated = f"Live · {len(records):,} records · every {REFRESH_SECONDS} s" if records else "Waiting for the audit log"

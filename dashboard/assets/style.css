@@ -1,9 +1,9 @@
 /* Small additions to Mantine's defaults for the SOC dashboard. */
 body { font-feature-settings: "cv11", "ss01"; }
 .ag-row { cursor: pointer; }
-.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #b1b5bf; box-shadow: 0 0 0 0 rgba(177, 181, 191, 0.5);
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #3f9e86; box-shadow: 0 0 0 0 rgba(63, 158, 134, 0.55);
   animation: pulse 2s infinite; }
-@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(177, 181, 191, 0); } 100% { box-shadow: 0 0 0 0 rgba(177, 181, 191, 0); } }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(63, 158, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(63, 158, 134, 0); } }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
 
 /* AG Grid (Quartz theme) in the page's dark greys, through its documented CSS variables. */

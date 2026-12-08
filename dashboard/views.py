@@ -12,8 +12,13 @@ from zt_broker import soc
 from zt_broker.decision import SEVERITY
 
 VERDICTS = list(SEVERITY)  # ALLOW, MONITOR, STEP_UP, BLOCK
-# Monochrome with one accent: greys for every decision except BLOCK, the one that needs attention.
-COLOUR = {"ALLOW": "gray.7", "MONITOR": "gray.5", "STEP_UP": "gray.3", "BLOCK": "red.6"}  # Mantine colour.shade
+# Three hues at most, taken from the logo and muted to one brightness for the dark page (60-30-10: greys carry the
+# page, green the normal state, amber and rust the few things that need a look).
+BRAND = "#3f9e86"  # the shield's green: allowed, healthy, verified
+WARN = "#e0a43a"  # the logo's sun: flagged, low trust
+DANGER = "#e06a4e"  # the logo's rust: blocked, broken
+NEUTRAL = "#8b919d"  # grey, not a hue: sent to a human
+COLOUR = {"ALLOW": BRAND, "MONITOR": WARN, "STEP_UP": NEUTRAL, "BLOCK": DANGER}
 LABEL = {"ALLOW": "Allowed", "MONITOR": "Flagged", "STEP_UP": "Sent to a human", "BLOCK": "Blocked"}
 LOW_TRUST = 60  # below this, Adaptive Trust turns ALLOW into MONITOR (zt_broker/trust.py)
 
@@ -106,13 +111,13 @@ def agent_rows(gauges: dict) -> list:
                             dmc.Group(
                                 gap=6,
                                 children=[
-                                    dmc.Text("Low", size="xs", c="dimmed") if low else None,
+                                    dmc.Text("Low", size="xs", c=WARN, fw=600) if low else None,
                                     dmc.Text(str(trust), size="xs", fw=600),
                                 ],
                             ),
                         ],
                     ),
-                    dmc.Progress(value=trust, color="gray.4", size="sm", radius="xl"),
+                    dmc.Progress(value=trust, color=WARN if low else BRAND, size="sm", radius="xl"),
                 ],
             )
         counts = g["decisions"]
@@ -173,7 +178,7 @@ def details(record: dict):
             dmc.Alert(
                 str(record["remediation"]),
                 title="What to do instead",
-                color="gray",
+                color=BRAND,
                 variant="light",
                 icon=icon("tabler:bulb"),
             )
@@ -250,10 +255,10 @@ def reload_timeline(entries: list[dict]):
             dmc.TimelineItem(
                 title=title,
                 bullet=icon("tabler:check" if e["applied"] else "tabler:x", 12),
-                color="gray" if e["applied"] else "red",
+                color=BRAND if e["applied"] else DANGER,
                 children=[
                     dmc.Text(str(e["ts"] or "")[11:19], size="xs", c="dimmed"),
-                    dmc.Text(str(e["error"]), size="sm", c="red") if e["error"] else None,
+                    dmc.Text(str(e["error"]), size="sm", c=DANGER) if e["error"] else None,
                 ],
             )
         )
