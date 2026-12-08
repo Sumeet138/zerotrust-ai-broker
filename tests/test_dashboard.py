@@ -23,11 +23,10 @@ def test_dashboard_draws_every_panel_from_an_intact_log(tmp_path, monkeypatch):
     page = AppTest.from_file(APP, default_timeout=30).run()
 
     assert not page.exception
-    drawn = "".join(m.value for m in page.markdown)
-    assert "2 records, chain intact, head checked" in drawn and "Chain intact" in drawn
-    assert "1 of 2 calls stopped." in drawn
-    for section in ("Agents", "Live decisions", "Stopped", "Policy reloads"):
-        assert section in drawn
+    metrics = {m.label: m.value for m in page.metric}
+    assert metrics["Tool calls"] == "2" and metrics["Blocked"] == "1"
+    assert any("Chain verified" in m.value for m in page.markdown)  # st.badge is drawn as markdown
+    assert [t.label for t in page.tabs] == ["Activity", "Blocked", "Agents", "Policy"]
 
 
 def test_dashboard_says_where_it_looked_when_there_is_no_log(tmp_path, monkeypatch):
@@ -36,4 +35,4 @@ def test_dashboard_says_where_it_looked_when_there_is_no_log(tmp_path, monkeypat
     page = AppTest.from_file(APP, default_timeout=30).run()
 
     assert not page.exception
-    assert "No audit log at" in "".join(m.value for m in page.markdown)
+    assert "No audit log at" in page.info[0].value

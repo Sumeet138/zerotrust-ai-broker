@@ -1,3 +1,24 @@
 # Streamlit settings for the SOC dashboard (dashboard/app.py). No usage statistics leave the machine.
 [browser]
 gatherUsageStats = false
+
+# A neutral, component-first look (zinc greys, 1px borders, one radius); colour is kept for the four verdicts.
+[theme]
+base = "light"
+primaryColor = "#18181b"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f4f5"
+textColor = "#09090b"
+borderColor = "#e4e4e7"
+dataframeBorderColor = "#e4e4e7"
+dataframeHeaderBackgroundColor = "#fafafa"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "0.625rem"
+font = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+codeFont = "'JetBrains Mono', ui-monospace, Consolas, monospace"
+headingFontWeights = [650, 600, 600, 600, 600, 600]
+metricValueFontSize = "1.875rem"
+metricValueFontWeight = 600
+# ALLOW, MONITOR, STEP_UP, BLOCK
+chartCategoricalColors = ["#16a34a", "#f59e0b", "#8b5cf6", "#ef4444"]

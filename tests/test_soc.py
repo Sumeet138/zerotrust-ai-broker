@@ -4,7 +4,16 @@ Records are invented here in the shape the broker writes (engine.record, explain
 """
 
 from zt_broker.audit.chain import AuditChain
-from zt_broker.soc import agent_gauges, blocked_cards, calls, integrity, reloads
+from zt_broker.soc import (
+    agent_gauges,
+    blocked_cards,
+    calls,
+    feed_rows,
+    integrity,
+    per_minute,
+    reloads,
+    short_reason,
+)
 
 
 def rec(seq, tool, decision, agent="writer", **fields):
@@ -152,3 +161,70 @@ def test_badge_is_tampered_and_names_the_first_bad_seq_after_an_edit(tmp_path):
 
 def test_badge_is_unchecked_without_a_key(tmp_path):
     assert integrity(written_log(tmp_path), None)["state"] == "unchecked"
+
+
+# ---- shaping for the tables and charts ----------------------------------------------------------------------------
+
+
+def at(minute, second, tool, decision, **fields):
+    return {
+        "seq": minute * 60 + second,
+        "ts": f"2026-01-01T09:{minute:02d}:{second:02d}+00:00",
+        "run_id": "r",
+        "agent": "writer",
+        "tool": tool,
+        "decision": decision,
+        "reason": f"{decision}: x",
+        **fields,
+    }
+
+
+def test_decisions_are_counted_per_minute_in_order_with_quiet_minutes_filled():
+    log = [
+        at(1, 5, "a", "ALLOW"),
+        at(1, 50, "b", "BLOCK"),
+        at(3, 0, "c", "BLOCK"),
+        at(3, 1, "_trust_change", "MONITOR"),
+    ]
+
+    assert per_minute(log) == [
+        {"minute": "09:01", "ALLOW": 1, "MONITOR": 0, "STEP_UP": 0, "BLOCK": 1},
+        {"minute": "09:02", "ALLOW": 0, "MONITOR": 0, "STEP_UP": 0, "BLOCK": 0},
+        {"minute": "09:03", "ALLOW": 0, "MONITOR": 0, "STEP_UP": 0, "BLOCK": 1},
+    ]
+
+
+def test_per_minute_of_an_empty_log_is_empty():
+    assert per_minute([]) == []
+
+
+def test_short_reason_drops_the_verdict_the_tool_name_and_the_rule_tail():
+    record = {
+        "tool": "create_bucket",
+        "decision": "BLOCK",
+        "reason": "BLOCK: create_bucket is not allowed for support (deny by default) [risk 0; agents.support.deny]",
+    }
+
+    assert short_reason(record) == "is not allowed for support (deny by default)"
+
+
+def test_feed_rows_are_newest_first_with_the_decision_as_a_chip():
+    [row, *_] = feed_rows(LOG)
+
+    assert row == {
+        "seq": 5,
+        "time": "00:00:05",
+        "agent": "reader",
+        "tool": "get_vault",
+        "decision": ["ALLOW"],
+        "risk": 0,
+        "trust": 100,
+        "reason": "something",
+    }
+
+
+def test_feed_rows_filter_by_decision_agent_and_search_text():
+    assert [r["seq"] for r in feed_rows(LOG, decisions={"BLOCK", "MONITOR"})] == [4, 2]
+    assert [r["seq"] for r in feed_rows(LOG, agent="reader")] == [5]
+    assert [r["seq"] for r in feed_rows(LOG, search="DROP_tab")] == [2]  # tool, agent or reason, any case
+    assert len(feed_rows(LOG, limit=1)) == 1

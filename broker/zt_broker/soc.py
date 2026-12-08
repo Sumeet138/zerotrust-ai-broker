@@ -6,6 +6,7 @@ the key, and records hold no tokens (the broker redacts them before writing).
 """
 
 from collections.abc import Iterable
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from zt_broker.audit.chain import check
@@ -97,3 +98,76 @@ def integrity(log: Path, key: bytes | None) -> dict:
         return {"state": "unchecked", "text": "no HMAC key found: set AUDIT_DIR or AUDIT_HMAC_KEY as for zt-audit"}
     intact, text = check(log, key)
     return {"state": "intact" if intact else "tampered", "text": text}
+
+
+def per_minute(records: list[dict], last: int = 180) -> list[dict]:
+    """Tool calls per minute and decision, oldest first, minutes with no calls included (so a chart's gaps are
+    real), at most the `last` minutes. Records without a parseable timestamp are left out."""
+    buckets: dict[datetime, dict] = {}
+    for r in records:
+        if not is_call(r):
+            continue
+        try:
+            minute = datetime.fromisoformat(str(r.get("ts"))).replace(second=0, microsecond=0)
+        except ValueError:
+            continue
+        bucket = buckets.setdefault(minute, dict.fromkeys(SEVERITY, 0))
+        if r.get("decision") in bucket:
+            bucket[r["decision"]] += 1
+    if not buckets:
+        return []
+    end = max(buckets)
+    start = max(min(buckets), end - timedelta(minutes=last - 1))
+    rows, minute = [], start
+    while minute <= end:
+        rows.append({"minute": minute.strftime("%H:%M"), **buckets.get(minute, dict.fromkeys(SEVERITY, 0))})
+        minute += timedelta(minutes=1)
+    return rows
+
+
+def short_reason(record: dict) -> str:
+    """The reason line without what a table row already shows: the verdict, the tool name and the
+    [risk; rule ids] tail."""
+    reason = str(record.get("reason") or "")
+    decision, tool = str(record.get("decision") or ""), str(record.get("tool") or "")
+    if decision and reason.startswith(decision + ": "):
+        reason = reason[len(decision) + 2 :]
+    if reason.endswith("]") and " [" in reason:
+        reason = reason[: reason.rindex(" [")]
+    if tool and reason.startswith(tool + " "):
+        reason = reason[len(tool) + 1 :]
+    return reason
+
+
+def feed_rows(
+    records: list[dict],
+    decisions: Iterable[str] | None = None,
+    agent: str | None = None,
+    search: str = "",
+    limit: int | None = None,
+) -> list[dict]:
+    """The activity table: tool calls newest first, filtered by decision, agent and free text (tool, agent or
+    reason, any case). The decision is a one-item list, which the table shows as a coloured chip."""
+    needle = search.strip().lower()
+    rows = []
+    for r in calls(records, decisions=decisions):
+        if agent and r.get("agent") != agent:
+            continue
+        text = f"{r.get('tool', '')} {r.get('agent', '')} {r.get('reason', '')}".lower()
+        if needle and needle not in text:
+            continue
+        rows.append(
+            {
+                "seq": r.get("seq"),
+                "time": str(r.get("ts") or "")[11:19],
+                "agent": r.get("agent"),
+                "tool": r.get("tool"),
+                "decision": [r.get("decision")],
+                "risk": r.get("risk_score"),
+                "trust": r.get("trust_score"),
+                "reason": short_reason(r),
+            }
+        )
+        if limit is not None and len(rows) >= limit:
+            break
+    return rows
