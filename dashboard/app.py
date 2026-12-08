@@ -54,7 +54,7 @@ GRID_OPTIONS = {
     "headerHeight": 40,
     "suppressCellFocus": True,
     "tooltipShowDelay": 400,
-    "overlayNoRowsTemplate": "No calls match these filters.",
+    "localeText": {"noRowsToShow": "No calls match these filters."},  # plain text: no HTML template
 }
 SORTABLE = {"sortable": True, "resizable": True}
 MONO = {"fontFamily": "var(--mantine-font-family-monospace)", "fontSize": "12px"}
@@ -83,7 +83,8 @@ def grid(grid_id: str, columns: list[dict]) -> dag.AgGrid:
         id=grid_id,
         columnDefs=columns,
         rowData=[],
-        getRowId="params.data.seq",  # rows update in place on refresh: selection and scroll stay put
+        getRowId="params.data.id",  # rows update in place on refresh: selection and scroll stay put
+        className="zt-grid",  # dark colours: assets/style.css
         dashGridOptions=GRID_OPTIONS,
         style={"height": 520},
     )
@@ -103,7 +104,7 @@ header = dmc.Container(
             dmc.Group(
                 gap="sm",
                 children=[
-                    dmc.ThemeIcon(views.icon("tabler:shield-lock", 20), size="lg", radius="md", color="dark"),
+                    dmc.Image(src="/assets/mark.svg", w=34, h=34, alt="ZeroTrust AI Broker"),  # the landing page's mark
                     dmc.Stack(
                         gap=0,
                         children=[
@@ -229,24 +230,41 @@ _dash_renderer._set_react_version("19.2.4")  # Mantine components 3 need React 1
 app = Dash(__name__, title="Security operations", update_title=None)
 app.index_string = app.index_string.replace(
     "{%css%}",
-    '{%css%}<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&'
+    '{%css%}<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&'
     'family=JetBrains+Mono:wght@400..600&display=swap">',
 )
 app.layout = dmc.MantineProvider(
     theme={
-        "primaryColor": "dark",
+        "primaryColor": "teal",
         "defaultRadius": "md",
+        # A soft slate dark scale (text to page background), less harsh than black: page #101216, cards #1a1d23
+        "colors": {
+            "dark": [
+                "#d5d7dc",
+                "#b1b5bf",
+                "#8b919d",
+                "#666d7a",
+                "#3a3f4a",
+                "#2c3039",
+                "#22252d",
+                "#1a1d23",
+                "#15171c",
+                "#101216",
+            ],
+        },
         "fontFamily": "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
         "fontFamilyMonospace": "'JetBrains Mono', ui-monospace, Consolas, monospace",
         "headings": {"fontFamily": "Inter, system-ui, sans-serif"},
         "components": {"Badge": {"styles": {"root": {"textTransform": "none", "fontWeight": 600}}}},
     },
+    forceColorScheme="dark",
     children=[
         dcc.Interval(id="tick", interval=REFRESH_SECONDS * 1000),
         dmc.AppShell(
             header={"height": 64},
             padding=0,
-            bg="gray.0",
+            bg="dark.9",
             children=[dmc.AppShellHeader(header), dmc.AppShellMain(main)],
         ),
         dmc.Drawer(id="drawer", position="right", size=560, padding="lg", title="Call details", opened=False),
@@ -309,10 +327,11 @@ def tables(_, search, decision, agent):
     """The two tables, on every tick and whenever a filter changes."""
     records = load()
     decisions = None if decision in (None, "ALL") else {decision}
-    activity = soc.feed_rows(records, decisions, agent, search or "", limit=1000)
+    activity = [{**r, "id": str(r["seq"])} for r in soc.feed_rows(records, decisions, agent, search or "", limit=1000)]
     blocked = [
         {
             "seq": c["seq"],
+            "id": str(c["seq"]),  # AG Grid wants row ids as strings
             "time": str(c["ts"] or "")[11:19],
             "agent": c["agent"],
             "tool": c["tool"],
